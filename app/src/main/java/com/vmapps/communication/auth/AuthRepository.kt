@@ -2,7 +2,9 @@ package com.vmapps.communication.auth
 
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.auth.UserProfileChangeRequest
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
 import com.vmapps.communication.data.UserProfile
 import kotlinx.coroutines.tasks.await
 
@@ -20,20 +22,50 @@ class AuthRepository(
         auth.createUserWithEmailAndPassword(email.trim(), password).await()
     }
 
+    suspend fun sendPasswordReset(email: String): Result<Unit> = runCatching {
+        auth.sendPasswordResetEmail(email.trim()).await()
+    }
+
+    suspend fun fetchMyProfile(): Result<UserProfile?> = runCatching {
+        val uid = auth.currentUser?.uid ?: return@runCatching null
+        val snap = db.collection("users").document(uid).get().await()
+        if (!snap.exists()) null else snap.toObject(UserProfile::class.java)
+    }
+
     suspend fun claimHandleAndSaveProfile(name: String, handleRaw: String, about: String): Result<Unit> = runCatching {
-        val uid = auth.currentUser?.uid ?: error("Not signed in")
+        val user = auth.currentUser ?: error("Not signed in")
+        val uid = user.uid
+        val cleanName = name.trim()
         val handle = handleRaw.trim().lowercase().replace(Regex("[^a-z0-9._]"), "")
-        require(handle.length >= 3) { "Handle too short" }
+        require(handle.length >= 3) { "Handle must be at least 3 characters" }
 
         db.runTransaction { tx ->
             val handleRef = db.collection("handles").document(handle)
-            if (tx.get(handleRef).exists()) {
-                error("Handle already taken")
+            val existing = tx.get(handleRef)
+            if (existing.exists() && existing.getString("uid") != uid) {
+                error("Handle @$handle is already taken")
             }
             tx.set(handleRef, mapOf("uid" to uid))
-            val profile = UserProfile(uid = uid, handle = handle, name = name.trim(), about = about.trim())
+            val profile = UserProfile(uid = uid, handle = handle, name = cleanName, about = about.trim())
             tx.set(db.collection("users").document(uid), profile)
         }.await()
+
+        runCatching {
+            val req = UserProfileChangeRequest.Builder().setDisplayName(cleanName).build()
+            user.updateProfile(req).await()
+        }
+    }
+
+    suspend fun updateProfile(name: String, about: String): Result<Unit> = runCatching {
+        val user = auth.currentUser ?: error("Not signed in")
+        val cleanName = name.trim()
+        db.collection("users").document(user.uid)
+            .set(mapOf("name" to cleanName, "about" to about.trim()), SetOptions.merge())
+            .await()
+        runCatching {
+            val req = UserProfileChangeRequest.Builder().setDisplayName(cleanName).build()
+            user.updateProfile(req).await()
+        }
     }
 
     suspend fun signInWithGoogle(idToken: String): Result<Unit> = runCatching {

@@ -1,20 +1,18 @@
 package com.vmapps.communication.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AlternateEmail
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -23,51 +21,56 @@ import com.vmapps.communication.auth.AuthRepository
 import com.vmapps.communication.ui.components.SoftTextField
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProfileSetupScreen(authRepo: AuthRepository, onDone: () -> Unit) {
-    var name by remember { mutableStateOf("") }
+fun ProfileSetupScreen(
+    authRepo: AuthRepository,
+    onBack: () -> Unit,
+    onDone: () -> Unit
+) {
+    var name by remember { mutableStateOf(authRepo.currentUser?.displayName.orEmpty()) }
     var handle by remember { mutableStateOf("") }
     var about by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background
-    ) {
+    val enterName = stringResource(R.string.enter_full_name)
+    val handleMin = stringResource(R.string.handle_min_len)
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        text = stringResource(R.string.profile_setup),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface
+                )
+            )
+        }
+    ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .statusBarsPadding()
-                .navigationBarsPadding()
                 .imePadding()
-                .padding(horizontal = 24.dp, vertical = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Spacer(Modifier.height(12.dp))
-            Box(
-                modifier = Modifier
-                    .size(84.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Person,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(40.dp)
-                )
-            }
-            Text(
-                text = stringResource(R.string.profile_setup),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
-            )
-
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(24.dp),
@@ -111,6 +114,8 @@ fun ProfileSetupScreen(authRepo: AuthRepository, onDone: () -> Unit) {
                     Spacer(Modifier.height(4.dp))
                     Button(
                         onClick = {
+                            if (name.trim().isBlank()) { errorMsg = enterName; return@Button }
+                            if (handle.trim().length < 3) { errorMsg = handleMin; return@Button }
                             loading = true
                             errorMsg = null
                             scope.launch {
@@ -120,7 +125,7 @@ fun ProfileSetupScreen(authRepo: AuthRepository, onDone: () -> Unit) {
                                 loading = false
                             }
                         },
-                        enabled = !loading && name.isNotBlank() && handle.trim().length >= 3,
+                        enabled = !loading,
                         shape = CircleShape,
                         modifier = Modifier
                             .fillMaxWidth()

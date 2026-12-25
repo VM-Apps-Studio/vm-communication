@@ -108,4 +108,26 @@
     <string name="show_password">पासवर्ड दिखाएं</string>
     <string name="hide_password">पासवर्ड छिपाएं</string>
     <string name="back">पीछे</string>
+    <string name="forgot_password">पासवर्ड भूल गए?</string>
+    <string name="reset_password_title">पासवर्ड रीसेट करें</string>
+    <string name="reset_password_desc">अपना रजिस्टर्ड ईमेल डालें—हम आपको पासवर्ड रीसेट लिंक भेज देंगे।</string>
+    <string name="send_reset_link">रीसेट लिंक भेजें</string>
+    <string name="reset_link_sent">रीसेट लिंक भेज दिया गया है! कृपया अपना ईमेल देखें।</string>
+    <string name="cancel">रद्द करें</string>
+    <string name="new_here_prefix">नया अकाउंट नहीं है?</string>
+    <string name="account_created_sign_in">अकाउंट बन गया है! अब अपने ईमेल और पासवर्ड से साइन इन करें।</string>
+    <string name="edit_profile">प्रोफ़ाइल संपादित करें</string>
+    <string name="profile_updated">प्रोफ़ाइल अपडेट हो गई</string>
+    <string name="save_changes">बदलाव सेव करें</string>
+    <string name="sign_out_confirm_title">साइन आउट करें?</string>
+    <string name="sign_out_confirm_msg">दोबारा चैट्स और कॉल्स देखने के लिए आपको फिर से साइन इन करना होगा।</string>
+    <string name="video_call">वीडियो कॉल</string>
+    <string name="calling_coming_soon">संपर्क जुड़ते ही लाइव ऑडियो/वीडियो कॉलिंग काम करेगी।</string>
+    <string name="no_handle_yet">अपना व्यक्तिगत QR कोड पाने के लिए प्रोफ़ाइल पूरी करें।</string>
+    <string name="contacts_empty_note">अपना आमंत्रण लिंक साझा करें ताकि दोस्त आपका हैंडल ढूंढ सकें।</string>
+    <string name="enter_valid_email">कृपया सही ईमेल पता दर्ज करें</string>
+    <string name="password_min_len">पासवर्ड कम से कम 6 अक्षरों का होना चाहिए</string>
+    <string name="enter_full_name">कृपया अपना पूरा नाम दर्ज करें</string>
+    <string name="handle_min_len">हैंडल कम से कम 3 अक्षरों का होना चाहिए</string>
+    <string name="sign_up_subtitle">चैट और कॉलिंग शुरू करने के लिए एक बार अपना अकाउंट बनाएं</string>
 </resources>

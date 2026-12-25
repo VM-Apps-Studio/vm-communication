@@ -108,4 +108,26 @@
     <string name="show_password">Show password</string>
     <string name="hide_password">Hide password</string>
     <string name="back">Back</string>
+    <string name="forgot_password">Forgot Password?</string>
+    <string name="reset_password_title">Reset Password</string>
+    <string name="reset_password_desc">Enter your registered email and we\'ll send you a password reset link.</string>
+    <string name="send_reset_link">Send Reset Link</string>
+    <string name="reset_link_sent">Reset link sent! Please check your email inbox.</string>
+    <string name="cancel">Cancel</string>
+    <string name="new_here_prefix">New here?</string>
+    <string name="account_created_sign_in">Account created! Please sign in with your email and password.</string>
+    <string name="edit_profile">Edit Profile</string>
+    <string name="profile_updated">Profile updated</string>
+    <string name="save_changes">Save Changes</string>
+    <string name="sign_out_confirm_title">Sign Out?</string>
+    <string name="sign_out_confirm_msg">You will need to sign in again to access your chats and calls.</string>
+    <string name="video_call">Video Call</string>
+    <string name="calling_coming_soon">Live calling connects once contacts are added.</string>
+    <string name="no_handle_yet">Complete your profile to get your personal QR code.</string>
+    <string name="contacts_empty_note">Share your invite link so friends can find your handle.</string>
+    <string name="enter_valid_email">Please enter a valid email address</string>
+    <string name="password_min_len">Password must be at least 6 characters</string>
+    <string name="enter_full_name">Please enter your full name</string>
+    <string name="handle_min_len">Handle must be at least 3 characters</string>
+    <string name="sign_up_subtitle">Create your account once to start chatting and calling</string>
 </resources>

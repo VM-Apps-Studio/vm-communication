@@ -13,7 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.LockReset
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -32,6 +32,7 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.vmapps.communication.R
 import com.vmapps.communication.auth.AuthRepository
 import com.vmapps.communication.ui.components.SoftTextField
+import com.vmapps.communication.ui.components.TonalIconBadge
 import kotlinx.coroutines.launch
 
 private const val GOOGLE_WEB_CLIENT_ID =
@@ -41,14 +42,21 @@ private const val GOOGLE_WEB_CLIENT_ID =
 fun LoginScreen(
     activity: ComponentActivity,
     authRepo: AuthRepository,
-    onSuccess: () -> Unit,
-    onPreviewUi: () -> Unit
+    initialEmail: String = "",
+    infoBanner: String? = null,
+    onSignedIn: (needsHandle: Boolean) -> Unit,
+    onOpenSignUp: () -> Unit
 ) {
-    var email by remember { mutableStateOf("") }
+    var email by remember(initialEmail) { mutableStateOf(initialEmail) }
     var password by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+    var bannerMsg by remember(infoBanner) { mutableStateOf(infoBanner) }
+    var showResetDialog by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+
+    val enterValidEmail = stringResource(R.string.enter_valid_email)
+    val passwordMinLen = stringResource(R.string.password_min_len)
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -107,6 +115,21 @@ fun LoginScreen(
                         .padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    if (!bannerMsg.isNullOrBlank()) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = bannerMsg!!,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                            )
+                        }
+                    }
+
                     SoftTextField(
                         value = email,
                         onValueChange = { email = it },
@@ -124,6 +147,22 @@ fun LoginScreen(
                         keyboardType = KeyboardType.Password
                     )
 
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(
+                            onClick = { showResetDialog = true },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.forgot_password),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+
                     if (errorMsg != null) {
                         Surface(
                             color = MaterialTheme.colorScheme.errorContainer,
@@ -139,24 +178,26 @@ fun LoginScreen(
                         }
                     }
 
-                    Spacer(Modifier.height(4.dp))
-
                     Button(
                         onClick = {
                             val trimmedEmail = email.trim()
                             if (trimmedEmail.isBlank() || !trimmedEmail.contains("@")) {
-                                errorMsg = "Enter a valid email address"
+                                errorMsg = enterValidEmail
                                 return@Button
                             }
                             if (password.length < 6) {
-                                errorMsg = "Password must be at least 6 characters"
+                                errorMsg = passwordMinLen
                                 return@Button
                             }
                             loading = true
                             errorMsg = null
+                            bannerMsg = null
                             scope.launch {
                                 authRepo.signInEmail(trimmedEmail, password)
-                                    .onSuccess { onSuccess() }
+                                    .onSuccess {
+                                        val profile = authRepo.fetchMyProfile().getOrNull()
+                                        onSignedIn(profile == null || profile.handle.isBlank())
+                                    }
                                     .onFailure { errorMsg = it.localizedMessage ?: "Sign in failed" }
                                 loading = false
                             }
@@ -180,39 +221,6 @@ fun LoginScreen(
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
-                    }
-
-                    FilledTonalButton(
-                        onClick = {
-                            val trimmedEmail = email.trim()
-                            if (trimmedEmail.isBlank() || !trimmedEmail.contains("@")) {
-                                errorMsg = "Enter a valid email address first"
-                                return@FilledTonalButton
-                            }
-                            if (password.length < 6) {
-                                errorMsg = "Password must be at least 6 characters"
-                                return@FilledTonalButton
-                            }
-                            loading = true
-                            errorMsg = null
-                            scope.launch {
-                                authRepo.signUpEmail(trimmedEmail, password)
-                                    .onSuccess { onSuccess() }
-                                    .onFailure { errorMsg = it.localizedMessage ?: "Account creation failed" }
-                                loading = false
-                            }
-                        },
-                        enabled = !loading,
-                        shape = CircleShape,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                    ) {
-                        Text(
-                            stringResource(R.string.create_account),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Medium
-                        )
                     }
                 }
             }
@@ -240,10 +248,14 @@ fun LoginScreen(
                     scope.launch {
                         loading = true
                         errorMsg = null
-                        val res = launchGoogleSignIn(activity, authRepo, GOOGLE_WEB_CLIENT_ID)
-                        loading = false
-                        res.onSuccess { onSuccess() }
+                        bannerMsg = null
+                        launchGoogleSignIn(activity, authRepo, GOOGLE_WEB_CLIENT_ID)
+                            .onSuccess {
+                                val profile = authRepo.fetchMyProfile().getOrNull()
+                                onSignedIn(profile == null || profile.handle.isBlank())
+                            }
                             .onFailure { errorMsg = it.localizedMessage ?: "Google sign-in failed" }
+                        loading = false
                     }
                 },
                 enabled = !loading,
@@ -270,24 +282,108 @@ fun LoginScreen(
                 )
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(16.dp))
 
-            TextButton(
-                onClick = onPreviewUi,
-                shape = CircleShape
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
             ) {
-                Icon(
-                    imageVector = Icons.Default.Visibility,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(Modifier.width(6.dp))
                 Text(
-                    text = stringResource(R.string.preview_ui_btn),
-                    style = MaterialTheme.typography.labelLarge
+                    text = stringResource(R.string.new_here_prefix),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                TextButton(
+                    onClick = onOpenSignUp,
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.create_account),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
         }
+    }
+
+    if (showResetDialog) {
+        var resetEmail by remember { mutableStateOf(email.trim()) }
+        var resetLoading by remember { mutableStateOf(false) }
+        var resetStatus by remember { mutableStateOf<String?>(null) }
+        var resetError by remember { mutableStateOf<String?>(null) }
+        val sentMsg = stringResource(R.string.reset_link_sent)
+
+        AlertDialog(
+            onDismissRequest = { if (!resetLoading) showResetDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(24.dp),
+            icon = { TonalIconBadge(icon = Icons.Default.LockReset, sizeDp = 42) },
+            title = { Text(stringResource(R.string.reset_password_title), style = MaterialTheme.typography.titleMedium) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = stringResource(R.string.reset_password_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    SoftTextField(
+                        value = resetEmail,
+                        onValueChange = { resetEmail = it },
+                        placeholder = stringResource(R.string.email),
+                        leadingIcon = Icons.Default.Email,
+                        keyboardType = KeyboardType.Email,
+                        showClear = true
+                    )
+                    if (resetStatus != null) {
+                        Text(
+                            text = resetStatus!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    if (resetError != null) {
+                        Text(
+                            text = resetError!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showResetDialog = false },
+                    enabled = !resetLoading
+                ) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val clean = resetEmail.trim()
+                        if (clean.isBlank() || !clean.contains("@")) {
+                            resetError = enterValidEmail
+                            return@Button
+                        }
+                        resetLoading = true
+                        resetError = null
+                        resetStatus = null
+                        scope.launch {
+                            authRepo.sendPasswordReset(clean)
+                                .onSuccess { resetStatus = sentMsg }
+                                .onFailure { resetError = it.localizedMessage ?: "Failed to send reset link" }
+                            resetLoading = false
+                        }
+                    },
+                    enabled = !resetLoading,
+                    shape = CircleShape
+                ) {
+                    Text(stringResource(R.string.send_reset_link))
+                }
+            }
+        )
     }
 }
 

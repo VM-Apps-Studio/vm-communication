@@ -1,11 +1,12 @@
 package com.vmapps.communication.ui.navigation
 
 import androidx.activity.ComponentActivity
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
+import androidx.compose.ui.res.stringResource
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.vmapps.communication.R
 import com.vmapps.communication.auth.AuthRepository
 import com.vmapps.communication.chat.ChatRepository
 import com.vmapps.communication.data.PreferencesManager
@@ -17,6 +18,10 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
     val authRepo = remember { AuthRepository() }
     val chatRepo = remember { ChatRepository() }
     val startDestination = if (authRepo.currentUser != null) "chats" else "login"
+
+    var pendingLoginEmail by remember { mutableStateOf("") }
+    var pendingLoginBanner by remember { mutableStateOf<String?>(null) }
+    val accountCreatedMsg = stringResource(R.string.account_created_sign_in)
 
     val navigateTab: (String) -> Unit = { route ->
         navController.navigate(route) {
@@ -31,22 +36,53 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
             LoginScreen(
                 activity = activity,
                 authRepo = authRepo,
-                onSuccess = {
-                    navController.navigate("profile_setup") {
+                initialEmail = pendingLoginEmail,
+                infoBanner = pendingLoginBanner,
+                onSignedIn = { needsHandle ->
+                    pendingLoginBanner = null
+                    val dest = if (needsHandle) "profile_setup" else "chats"
+                    navController.navigate(dest) {
                         popUpTo("login") { inclusive = true }
                     }
                 },
-                onPreviewUi = {
-                    navController.navigate("chats")
+                onOpenSignUp = {
+                    pendingLoginBanner = null
+                    navController.navigate("signup")
+                }
+            )
+        }
+        composable("signup") {
+            SignUpScreen(
+                authRepo = authRepo,
+                onBack = { navController.popBackStack() },
+                onAccountCreated = { createdEmail ->
+                    pendingLoginEmail = createdEmail
+                    pendingLoginBanner = accountCreatedMsg
+                    navController.popBackStack("login", inclusive = false)
                 }
             )
         }
         composable("profile_setup") {
-            ProfileSetupScreen(authRepo = authRepo) {
-                navController.navigate("chats") {
-                    popUpTo("profile_setup") { inclusive = true }
+            ProfileSetupScreen(
+                authRepo = authRepo,
+                onBack = {
+                    authRepo.signOut()
+                    navController.navigate("login") {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
+                onDone = {
+                    navController.navigate("chats") {
+                        popUpTo("profile_setup") { inclusive = true }
+                    }
                 }
-            }
+            )
+        }
+        composable("edit_profile") {
+            EditProfileScreen(
+                authRepo = authRepo,
+                onBack = { navController.popBackStack() }
+            )
         }
         composable("chats") {
             ChatsListScreen(
@@ -55,20 +91,10 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
             )
         }
         composable("calls") {
-            CallHistoryScreen(
-                onOpenTab = navigateTab,
-                onStartAudioCall = { peer -> navController.navigate("audio_call/$peer") }
-            )
-        }
-        composable("audio_call/{peerName}") { backStack ->
-            val peerName = backStack.arguments?.getString("peerName") ?: "Call"
-            AudioCallScreen(
-                peerName = peerName,
-                onEndCall = { navController.popBackStack() }
-            )
+            CallHistoryScreen(onOpenTab = navigateTab)
         }
         composable("contacts") {
-            ContactsScreen(onOpenTab = navigateTab)
+            ContactsScreen(authRepo = authRepo, onOpenTab = navigateTab)
         }
         composable("chat/{chatId}") { backStack ->
             val chatId = backStack.arguments?.getString("chatId") ?: return@composable
@@ -85,7 +111,9 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
                 prefs = prefs,
                 authRepo = authRepo,
                 onOpenTab = navigateTab,
+                onEditProfile = { navController.navigate("edit_profile") },
                 onSignedOut = {
+                    pendingLoginBanner = null
                     navController.navigate("login") {
                         popUpTo(0) { inclusive = true }
                     }

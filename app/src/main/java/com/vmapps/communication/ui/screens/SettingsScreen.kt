@@ -11,6 +11,7 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Contrast
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -39,6 +40,7 @@ fun SettingsScreen(
     prefs: PreferencesManager,
     authRepo: AuthRepository,
     onOpenTab: (String) -> Unit,
+    onEditProfile: () -> Unit,
     onSignedOut: () -> Unit
 ) {
     val isDark by prefs.darkModeFlow.collectAsState(initial = false)
@@ -57,6 +59,18 @@ fun SettingsScreen(
     val upToDateLabel = stringResource(R.string.up_to_date)
     val updateFailedLabel = stringResource(R.string.update_failed)
     val currentUser = authRepo.currentUser
+    var profileName by remember { mutableStateOf(currentUser?.displayName.orEmpty()) }
+    var profileHandle by remember { mutableStateOf("") }
+    var showSignOutConfirm by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        authRepo.fetchMyProfile().onSuccess { p ->
+            if (p != null) {
+                if (p.name.isNotBlank()) profileName = p.name
+                profileHandle = p.handle
+            }
+        }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -112,17 +126,31 @@ fun SettingsScreen(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = currentUser?.displayName?.takeIf { it.isNotBlank() }
-                                ?: currentUser?.email?.substringBefore("@")
-                                ?: stringResource(R.string.preview_mode_user),
+                            text = profileName.ifBlank { currentUser?.email ?: "" },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        Text(
-                            text = currentUser?.email ?: stringResource(R.string.preview_mode_sub),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        if (profileHandle.isNotBlank()) {
+                            Text(
+                                text = "@$profileHandle",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        if (!currentUser?.email.isNullOrBlank()) {
+                            Text(
+                                text = currentUser?.email.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    IconButton(onClick = onEditProfile) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = stringResource(R.string.edit_profile),
+                            tint = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
@@ -313,36 +341,56 @@ fun SettingsScreen(
                 }
             }
 
-            // Sign Out (Clean tonal destructive button)
-            FilledTonalButton(
-                onClick = {
-                    authRepo.signOut()
-                    onSignedOut()
-                },
-                shape = CircleShape,
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Logout,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.sign_out),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold
+            // Account Sign Out (Quiet tonal destructive row with confirmation dialog)
+            SettingsGroupCard {
+                SettingsActionRow(
+                    icon = Icons.AutoMirrored.Filled.Logout,
+                    title = stringResource(R.string.sign_out),
+                    iconTint = MaterialTheme.colorScheme.error,
+                    iconContainer = MaterialTheme.colorScheme.errorContainer,
+                    onClick = { showSignOutConfirm = true }
                 )
             }
 
             Spacer(Modifier.height(4.dp))
         }
+    }
+
+    if (showSignOutConfirm) {
+        AlertDialog(
+            onDismissRequest = { showSignOutConfirm = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text(stringResource(R.string.sign_out_confirm_title), style = MaterialTheme.typography.titleMedium) },
+            text = {
+                Text(
+                    text = stringResource(R.string.sign_out_confirm_msg),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = { showSignOutConfirm = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showSignOutConfirm = false
+                        authRepo.signOut()
+                        onSignedOut()
+                    },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                ) {
+                    Text(stringResource(R.string.sign_out))
+                }
+            }
+        )
     }
 
     if (availableRelease != null) {
