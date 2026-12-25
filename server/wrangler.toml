@@ -1,0 +1,6 @@
+name = "vm-communication-api"
+main = "src/index.ts"
+compatibility_date = "2025-01-01"
+
+[vars]
+FIREBASE_PROJECT_ID = "your-firebase-project-id"

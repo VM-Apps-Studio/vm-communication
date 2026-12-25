@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">VM Communication</string>
+    <string name="tagline">साफ़, तेज़ और विज्ञापन-मुक्त ग्लोबल चैट व कॉलिंग</string>
+    <string name="sign_in">साइन इन करें</string>
+    <string name="email">ईमेल</string>
+    <string name="password">पासवर्ड</string>
+    <string name="create_account">नया अकाउंट बनाएं</string>
+    <string name="continue_with_google">Google से जारी रखें</string>
+    <string name="profile_setup">प्रोफ़ाइल सेटअप</string>
+    <string name="display_name">पूरा नाम</string>
+    <string name="handle_hint">यूनिक हैंडल (जैसे kaushal)</string>
+    <string name="about_hint">आपके बारे में (वैकल्पिक)</string>
+    <string name="save_profile">सेव करें और आगे बढ़ें</string>
+    <string name="chats">चैट्स</string>
+    <string name="contacts">संपर्क</string>
+    <string name="settings">सेटिंग्स</string>
+    <string name="no_chats_yet">अभी कोई चैट नहीं है। बातचीत शुरू करने के लिए हैंडल से दोस्त जोड़ें।</string>
+    <string name="type_message">संदेश लिखें…</string>
+    <string name="send">भेजें</string>
+    <string name="language">भाषा</string>
+    <string name="theme">थीम</string>
+    <string name="dark_mode">डार्क मोड</string>
+    <string name="check_update">अपडेट जांचें</string>
+    <string name="sign_out">साइन आउट</string>
+    <string name="add_contact">संपर्क जोड़ें</string>
+    <string name="loading">लोड हो रहा है…</string>
+    <string name="error_generic">कुछ गलत हो गया। कृपया पुनः प्रयास करें।</string>
+    <string name="online">ऑनलाइन</string>
+    <string name="offline">ऑफ़लाइन</string>
+    <string name="edited">संपादित</string>
+</resources>
