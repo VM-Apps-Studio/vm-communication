@@ -13,7 +13,11 @@ import com.vmapps.communication.auth.AuthRepository
 import kotlinx.coroutines.launch
 
 @Composable
-fun LoginScreen(authRepo: AuthRepository, onSuccess: () -> Unit) {
+fun LoginScreen(
+    authRepo: AuthRepository,
+    onSuccess: () -> Unit,
+    onPreviewUi: () -> Unit
+) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
@@ -90,6 +94,10 @@ fun LoginScreen(authRepo: AuthRepository, onSuccess: () -> Unit) {
                 .height(48.dp)
         ) {
             Text(stringResource(R.string.create_account))
+        }
+        Spacer(Modifier.height(16.dp))
+        TextButton(onClick = onPreviewUi) {
+            Text(stringResource(R.string.preview_ui_btn))
         }
     }
 }

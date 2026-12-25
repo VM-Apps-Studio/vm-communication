@@ -17,6 +17,5 @@ class VMFirebaseMessagingService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
-        // Message notification display hook for v1.0.0 push alerts
     }
 }

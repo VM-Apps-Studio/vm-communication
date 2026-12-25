@@ -19,14 +19,22 @@
     <string name="type_message">संदेश लिखें…</string>
     <string name="send">भेजें</string>
     <string name="language">भाषा</string>
+    <string name="hindi">हिंदी (Hindi)</string>
+    <string name="english">English</string>
     <string name="theme">थीम</string>
     <string name="dark_mode">डार्क मोड</string>
     <string name="check_update">अपडेट जांचें</string>
+    <string name="up_to_date">आप सबसे नए वर्ज़न पर हैं</string>
     <string name="sign_out">साइन आउट</string>
     <string name="add_contact">संपर्क जोड़ें</string>
+    <string name="enter_handle_to_add">दोस्त का हैंडल लिखें</string>
+    <string name="send_request">अनुरोध भेजें</string>
+    <string name="request_sent">अनुरोध भेजा गया</string>
     <string name="loading">लोड हो रहा है…</string>
     <string name="error_generic">कुछ गलत हो गया। कृपया पुनः प्रयास करें।</string>
     <string name="online">ऑनलाइन</string>
     <string name="offline">ऑफ़लाइन</string>
     <string name="edited">संपादित</string>
+    <string name="preview_ui_btn">ऐप UI प्रीव्यू देखें (बिना लॉगिन)</string>
+    <string name="version_label">वर्ज़न 1.0.1</string>
 </resources>

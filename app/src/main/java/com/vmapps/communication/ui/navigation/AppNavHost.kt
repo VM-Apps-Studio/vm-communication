@@ -19,11 +19,17 @@ fun AppNavHost(prefs: PreferencesManager) {
 
     NavHost(navController = navController, startDestination = startDestination) {
         composable("login") {
-            LoginScreen(authRepo = authRepo) {
-                navController.navigate("profile_setup") {
-                    popUpTo("login") { inclusive = true }
+            LoginScreen(
+                authRepo = authRepo,
+                onSuccess = {
+                    navController.navigate("profile_setup") {
+                        popUpTo("login") { inclusive = true }
+                    }
+                },
+                onPreviewUi = {
+                    navController.navigate("chats")
                 }
-            }
+            )
         }
         composable("profile_setup") {
             ProfileSetupScreen(authRepo = authRepo) {
@@ -35,8 +41,12 @@ fun AppNavHost(prefs: PreferencesManager) {
         composable("chats") {
             ChatsListScreen(
                 onOpenSettings = { navController.navigate("settings") },
+                onOpenContacts = { navController.navigate("contacts") },
                 onOpenChat = { chatId -> navController.navigate("chat/$chatId") }
             )
+        }
+        composable("contacts") {
+            ContactsScreen(onBack = { navController.popBackStack() })
         }
         composable("chat/{chatId}") { backStack ->
             val chatId = backStack.arguments?.getString("chatId") ?: return@composable
@@ -44,11 +54,16 @@ fun AppNavHost(prefs: PreferencesManager) {
             ChatScreen(chatId = chatId, currentUid = uid, chatRepo = chatRepo)
         }
         composable("settings") {
-            SettingsScreen(prefs = prefs, authRepo = authRepo) {
-                navController.navigate("login") {
-                    popUpTo(0) { inclusive = true }
+            SettingsScreen(
+                prefs = prefs,
+                authRepo = authRepo,
+                onBack = { navController.popBackStack() },
+                onSignedOut = {
+                    navController.navigate("login") {
+                        popUpTo(0) { inclusive = true }
+                    }
                 }
-            }
+            )
         }
     }
 }

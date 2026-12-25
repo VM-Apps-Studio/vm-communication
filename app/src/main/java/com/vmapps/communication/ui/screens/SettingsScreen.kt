@@ -1,8 +1,11 @@
 package com.vmapps.communication.ui.screens
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -13,23 +16,39 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(prefs: PreferencesManager, authRepo: AuthRepository, onSignedOut: () -> Unit) {
+fun SettingsScreen(
+    prefs: PreferencesManager,
+    authRepo: AuthRepository,
+    onBack: () -> Unit,
+    onSignedOut: () -> Unit
+) {
     val isDark by prefs.darkModeFlow.collectAsState(initial = false)
+    val lang by prefs.languageFlow.collectAsState(initial = "hi")
     val scope = rememberCoroutineScope()
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text(stringResource(R.string.settings)) }) }
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.settings)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                    }
+                }
+            )
+        }
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(stringResource(R.string.dark_mode))
                 Switch(
@@ -37,7 +56,26 @@ fun SettingsScreen(prefs: PreferencesManager, authRepo: AuthRepository, onSigned
                     onCheckedChange = { scope.launch { prefs.setDarkMode(it) } }
                 )
             }
-            Spacer(Modifier.height(16.dp))
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.language), style = MaterialTheme.typography.titleSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = lang == "hi",
+                        onClick = { scope.launch { prefs.setLanguage("hi") } },
+                        label = { Text(stringResource(R.string.hindi)) }
+                    )
+                    FilterChip(
+                        selected = lang == "en",
+                        onClick = { scope.launch { prefs.setLanguage("en") } },
+                        label = { Text(stringResource(R.string.english)) }
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+            Text(stringResource(R.string.version_label), style = MaterialTheme.typography.bodySmall)
+
             OutlinedButton(
                 onClick = {
                     authRepo.signOut()
