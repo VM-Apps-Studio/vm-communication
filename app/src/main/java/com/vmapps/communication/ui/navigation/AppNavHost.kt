@@ -17,6 +17,14 @@ fun AppNavHost(prefs: PreferencesManager) {
     val chatRepo = remember { ChatRepository() }
     val startDestination = if (authRepo.currentUser != null) "chats" else "login"
 
+    val navigateTab: (String) -> Unit = { route ->
+        navController.navigate(route) {
+            popUpTo("chats") { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
     NavHost(navController = navController, startDestination = startDestination) {
         composable("login") {
             LoginScreen(
@@ -40,15 +48,13 @@ fun AppNavHost(prefs: PreferencesManager) {
         }
         composable("chats") {
             ChatsListScreen(
-                onOpenSettings = { navController.navigate("settings") },
-                onOpenContacts = { navController.navigate("contacts") },
-                onOpenCalls = { navController.navigate("calls") },
+                onOpenTab = navigateTab,
                 onOpenChat = { chatId -> navController.navigate("chat/$chatId") }
             )
         }
         composable("calls") {
             CallHistoryScreen(
-                onBack = { navController.popBackStack() },
+                onOpenTab = navigateTab,
                 onStartAudioCall = { peer -> navController.navigate("audio_call/$peer") }
             )
         }
@@ -60,18 +66,23 @@ fun AppNavHost(prefs: PreferencesManager) {
             )
         }
         composable("contacts") {
-            ContactsScreen(onBack = { navController.popBackStack() })
+            ContactsScreen(onOpenTab = navigateTab)
         }
         composable("chat/{chatId}") { backStack ->
             val chatId = backStack.arguments?.getString("chatId") ?: return@composable
             val uid = authRepo.currentUser?.uid ?: ""
-            ChatScreen(chatId = chatId, currentUid = uid, chatRepo = chatRepo)
+            ChatScreen(
+                chatId = chatId,
+                currentUid = uid,
+                chatRepo = chatRepo,
+                onBack = { navController.popBackStack() }
+            )
         }
         composable("settings") {
             SettingsScreen(
                 prefs = prefs,
                 authRepo = authRepo,
-                onBack = { navController.popBackStack() },
+                onOpenTab = navigateTab,
                 onSignedOut = {
                     navController.navigate("login") {
                         popUpTo(0) { inclusive = true }

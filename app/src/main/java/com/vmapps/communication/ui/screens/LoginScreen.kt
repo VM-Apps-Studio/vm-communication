@@ -1,26 +1,43 @@
 package com.vmapps.communication.ui.screens
-import androidx.compose.ui.platform.LocalContext
-import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
-import androidx.credentials.GetCredentialRequest
-import androidx.credentials.CredentialManager
+
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
+import androidx.credentials.GetCredentialRequest
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.vmapps.communication.R
 import com.vmapps.communication.auth.AuthRepository
+import com.vmapps.communication.ui.components.SoftTextField
 import kotlinx.coroutines.launch
+
+private const val GOOGLE_WEB_CLIENT_ID =
+    "32459023791-76cfmicloivf3ed8vag2oomlq6uveuf3.apps.googleusercontent.com"
 
 @Composable
 fun LoginScreen(
@@ -35,113 +52,233 @@ fun LoginScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background
     ) {
-        Image(
-            painter = painterResource(id = R.drawable.brand_logo),
-            contentDescription = stringResource(R.string.app_name),
-            modifier = Modifier.size(88.dp)
-        )
-        Spacer(Modifier.height(12.dp))
-        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
-        Spacer(Modifier.height(6.dp))
-        Text(stringResource(R.string.tagline), style = MaterialTheme.typography.bodyMedium)
-        Spacer(Modifier.height(24.dp))
-
-        OutlinedTextField(
-            value = email,
-            onValueChange = { email = it },
-            label = { Text(stringResource(R.string.email)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            value = password,
-            onValueChange = { password = it },
-            label = { Text(stringResource(R.string.password)) },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            modifier = Modifier.fillMaxWidth()
-        )
-        if (errorMsg != null) {
-            Spacer(Modifier.height(8.dp))
-            Text(errorMsg!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-        }
-        Spacer(Modifier.height(20.dp))
-
-        Button(
-            onClick = {
-                loading = true
-                errorMsg = null
-                scope.launch {
-                    authRepo.signInEmail(email, password)
-                        .onSuccess { onSuccess() }
-                        .onFailure { errorMsg = it.localizedMessage }
-                    loading = false
-                }
-            },
-            enabled = !loading && email.isNotBlank() && password.length >= 6,
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 24.dp, vertical = 28.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(stringResource(R.string.sign_in))
-        }
-        Spacer(Modifier.height(8.dp))
-        OutlinedButton(
-            onClick = {
-                loading = true
-                errorMsg = null
-                scope.launch {
-                    authRepo.signUpEmail(email, password)
-                        .onSuccess { onSuccess() }
-                        .onFailure { errorMsg = it.localizedMessage }
-                    loading = false
-                }
-            },
-            enabled = !loading && email.isNotBlank() && password.length >= 6,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-        ) {
-            Text(stringResource(R.string.create_account))
-        }
-        Spacer(Modifier.height(16.dp))
+            Box(
+                modifier = Modifier
+                    .size(92.dp)
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.brand_logo),
+                    contentDescription = stringResource(R.string.app_name),
+                    modifier = Modifier
+                        .size(72.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                )
+            }
+            Spacer(Modifier.height(18.dp))
+            Text(
+                text = stringResource(R.string.app_name),
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = stringResource(R.string.tagline),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(26.dp))
 
-    OutlinedButton(
-        onClick = {
-            val act = context.findActivity()
-            if (act == null) {
-                errorMsg = "Activity unavailable"
-            } else {
-                scope.launch {
-                    loading = true
-                    errorMsg = null
-                    val res = launchGoogleSignIn(act, authRepo, "YOUR_WEB_CLIENT_ID")
-                    loading = false
-                    res.onSuccess { onSuccess() }.onFailure { errorMsg = it.message ?: "Google sign-in failed" }
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    SoftTextField(
+                        value = email,
+                        onValueChange = { email = it },
+                        placeholder = stringResource(R.string.email),
+                        leadingIcon = Icons.Default.Email,
+                        keyboardType = KeyboardType.Email,
+                        showClear = true
+                    )
+                    SoftTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        placeholder = stringResource(R.string.password),
+                        leadingIcon = Icons.Default.Lock,
+                        isPassword = true,
+                        keyboardType = KeyboardType.Password
+                    )
+
+                    if (errorMsg != null) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = errorMsg!!,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(4.dp))
+
+                    Button(
+                        onClick = {
+                            loading = true
+                            errorMsg = null
+                            scope.launch {
+                                authRepo.signInEmail(email.trim(), password)
+                                    .onSuccess { onSuccess() }
+                                    .onFailure { errorMsg = it.localizedMessage }
+                                loading = false
+                            }
+                        },
+                        enabled = !loading && email.isNotBlank() && password.length >= 6,
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                    ) {
+                        if (loading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                        } else {
+                            Text(
+                                stringResource(R.string.sign_in),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+
+                    FilledTonalButton(
+                        onClick = {
+                            loading = true
+                            errorMsg = null
+                            scope.launch {
+                                authRepo.signUpEmail(email.trim(), password)
+                                    .onSuccess { onSuccess() }
+                                    .onFailure { errorMsg = it.localizedMessage }
+                                loading = false
+                            }
+                        },
+                        enabled = !loading && email.isNotBlank() && password.length >= 6,
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                    ) {
+                        Text(
+                            stringResource(R.string.create_account),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
                 }
             }
-        },
-        enabled = !loading,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Text("Continue with Google")
-    }
 
-        TextButton(onClick = onPreviewUi) {
-            Text(stringResource(R.string.preview_ui_btn))
+            Spacer(Modifier.height(18.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+                Text(
+                    text = stringResource(R.string.or_divider),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            FilledTonalButton(
+                onClick = {
+                    val act = context.findActivity()
+                    if (act == null) {
+                        errorMsg = "Activity unavailable"
+                    } else {
+                        scope.launch {
+                            loading = true
+                            errorMsg = null
+                            val res = launchGoogleSignIn(act, authRepo, GOOGLE_WEB_CLIENT_ID)
+                            loading = false
+                            res.onSuccess { onSuccess() }
+                                .onFailure { errorMsg = it.localizedMessage ?: "Google sign-in failed" }
+                        }
+                    }
+                },
+                enabled = !loading,
+                shape = CircleShape,
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.AccountCircle,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = stringResource(R.string.continue_with_google),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            TextButton(
+                onClick = onPreviewUi,
+                shape = CircleShape
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Visibility,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.preview_ui_btn),
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
         }
     }
 }
-
-
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -151,8 +288,8 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 
 suspend fun launchGoogleSignIn(
     activity: Activity,
-    authRepo: com.vmapps.communication.auth.AuthRepository,
-    webClientId: String,
+    authRepo: AuthRepository,
+    webClientId: String
 ): Result<Unit> = runCatching {
     val cm = CredentialManager.create(activity)
     val option = GetGoogleIdOption.Builder()

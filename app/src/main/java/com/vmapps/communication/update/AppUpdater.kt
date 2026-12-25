@@ -1,31 +1,47 @@
 package com.vmapps.communication.update
 
-import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Environment
+import android.os.Build
+import android.provider.Settings
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
 data class ReleaseInfo(
-    val tagName: String,
+    val versionName: String,
+    val versionCode: Int,
     val apkUrl: String?,
     val notes: String
 )
 
 object AppUpdater {
-    private const val API_URL =
+    private const val SHARED_VERSIONS_URL =
+        "https://raw.githubusercontent.com/VM-Apps-Studio/vm-app-releases/main/versions.json"
+    private const val GITHUB_RELEASES_API =
         "https://api.github.com/repos/VM-Apps-Studio/vm-communication/releases/latest"
 
-    fun isNewer(currentVersion: String, latestTag: String): Boolean {
-        val a = currentVersion.removePrefix("v").split(".").map { it.toIntOrNull() ?: 0 }
-        val b = latestTag.removePrefix("v").split(".").map { it.toIntOrNull() ?: 0 }
+    private const val APP_KEY = "vm-communication"
+    private const val PREFS_NAME = "vm_comm_updater"
+    private const val KEY_PENDING_APK_PATH = "pending_apk_path"
+
+    fun isNewer(
+        currentVersionName: String,
+        currentVersionCode: Int,
+        latestVersionName: String,
+        latestVersionCode: Int
+    ): Boolean {
+        if (latestVersionCode > 0 && currentVersionCode > 0) {
+            if (latestVersionCode != currentVersionCode) return latestVersionCode > currentVersionCode
+        }
+        val a = currentVersionName.removePrefix("v").split(".").map { it.toIntOrNull() ?: 0 }
+        val b = latestVersionName.removePrefix("v").split(".").map { it.toIntOrNull() ?: 0 }
         val max = maxOf(a.size, b.size)
         for (i in 0 until max) {
             val x = a.getOrElse(i) { 0 }
@@ -38,48 +54,178 @@ object AppUpdater {
 
     suspend fun fetchLatestRelease(): Result<ReleaseInfo> = withContext(Dispatchers.IO) {
         runCatching {
-            val conn = (URL(API_URL).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                setRequestProperty("Accept", "application/vnd.github+json")
-                connectTimeout = 15000
-                readTimeout = 15000
+            val sharedResult = runCatching { fetchFromSharedRegistry() }.getOrNull()
+            if (sharedResult != null && sharedResult.versionName.isNotBlank()) {
+                return@runCatching sharedResult
             }
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
-            val json = JSONObject(body)
-            val tag = json.optString("tag_name", "")
-            val notes = json.optString("body", "")
-            val assets = json.optJSONArray("assets")
-            var apkUrl: String? = null
-            if (assets != null) {
-                for (i in 0 until assets.length()) {
-                    val item = assets.getJSONObject(i)
-                    val name = item.optString("name", "")
-                    if (name.endsWith(".apk", ignoreCase = true)) {
-                        apkUrl = item.optString("browser_download_url", null)
-                        break
-                    }
-                }
-            }
-            ReleaseInfo(tag, apkUrl, notes)
+            fetchFromGitHubApi()
         }
     }
 
-    fun startDownload(context: Context, apkUrl: String, tagName: String): Long {
-        val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-        val request = DownloadManager.Request(Uri.parse(apkUrl))
-            .setTitle("VM Communication $tagName")
-            .setDescription("Downloading update...")
-            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setDestinationInExternalPublicDir(
-                Environment.DIRECTORY_DOWNLOADS,
-                "vm-communication-$tagName.apk"
-            )
-            .setAllowedOverMetered(true)
-            .setAllowedOverRoaming(true)
-        return dm.enqueue(request)
+    private fun fetchFromSharedRegistry(): ReleaseInfo? {
+        val conn = (URL(SHARED_VERSIONS_URL).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 10000
+            readTimeout = 10000
+            useCaches = false
+        }
+        if (conn.responseCode !in 200..299) return null
+        val root = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+        val entry = root.optJSONObject(APP_KEY)
+            ?: root.optJSONObject("com.vmapps.communication")
+            ?: return null
+        val vName = entry.optString("versionName", entry.optString("version", "")).removePrefix("v")
+        val vCode = entry.optInt("versionCode", entry.optInt("build", 0))
+        val apkUrl = entry.optString("apkUrl", entry.optString("downloadUrl", "")).takeIf { it.isNotBlank() }
+        val notes = entry.optString("notes", entry.optString("changelog", ""))
+        return ReleaseInfo(vName, vCode, apkUrl, notes)
+    }
+
+    private fun fetchFromGitHubApi(): ReleaseInfo {
+        val conn = (URL(GITHUB_RELEASES_API).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            setRequestProperty("Accept", "application/vnd.github+json")
+            connectTimeout = 12000
+            readTimeout = 12000
+        }
+        val body = conn.inputStream.bufferedReader().use { it.readText() }
+        val json = JSONObject(body)
+        val tag = json.optString("tag_name", "").removePrefix("v")
+        val notes = json.optString("body", "")
+        val assets = json.optJSONArray("assets")
+        var apkUrl: String? = null
+        if (assets != null) {
+            for (i in 0 until assets.length()) {
+                val item = assets.getJSONObject(i)
+                val name = item.optString("name", "")
+                if (name.endsWith(".apk", ignoreCase = true)) {
+                    apkUrl = item.optString("browser_download_url", "").takeIf { it.isNotBlank() }
+                    break
+                }
+            }
+        }
+        return ReleaseInfo(tag, 0, apkUrl, notes)
+    }
+
+    private fun updatesDir(context: Context): File {
+        val dir = File(context.cacheDir, "updates")
+        if (!dir.exists()) dir.mkdirs()
+        return dir
+    }
+
+    fun targetApkFile(context: Context, release: ReleaseInfo): File {
+        val safeVer = release.versionName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        val codeSuffix = if (release.versionCode > 0) "-b${release.versionCode}" else ""
+        return File(updatesDir(context), "vm-communication-$safeVer$codeSuffix.apk")
+    }
+
+    fun getValidCachedApk(context: Context, release: ReleaseInfo): File? {
+        val file = targetApkFile(context, release)
+        if (!file.exists() || file.length() < 100_000L) return null
+        val info = runCatching {
+            context.packageManager.getPackageArchiveInfo(file.absolutePath, 0)
+        }.getOrNull()
+        return if (info != null && info.packageName == context.packageName) file else null
+    }
+
+    suspend fun downloadApkAtomic(
+        context: Context,
+        release: ReleaseInfo,
+        onProgress: (Int) -> Unit
+    ): Result<File> = withContext(Dispatchers.IO) {
+        runCatching {
+            getValidCachedApk(context, release)?.let {
+                onProgress(100)
+                return@runCatching it
+            }
+            val urlStr = release.apkUrl ?: error("No APK URL available")
+            val finalFile = targetApkFile(context, release)
+            val partFile = File(finalFile.parentFile, "${finalFile.name}.part")
+            if (partFile.exists()) partFile.delete()
+
+            val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = true
+                connectTimeout = 15000
+                readTimeout = 30000
+            }
+            val total = conn.contentLengthLong
+            var downloaded = 0L
+
+            conn.inputStream.use { input ->
+                FileOutputStream(partFile).use { output ->
+                    val buf = ByteArray(16 * 1024)
+                    while (true) {
+                        val read = input.read(buf)
+                        if (read <= 0) break
+                        output.write(buf, 0, read)
+                        downloaded += read
+                        if (total > 0) {
+                            onProgress(((downloaded * 100L) / total).toInt().coerceIn(0, 99))
+                        }
+                    }
+                    output.flush()
+                }
+            }
+
+            if (finalFile.exists()) finalFile.delete()
+            if (!partFile.renameTo(finalFile)) {
+                partFile.copyTo(finalFile, overwrite = true)
+                partFile.delete()
+            }
+
+            val pkgInfo = context.packageManager.getPackageArchiveInfo(finalFile.absolutePath, 0)
+            if (pkgInfo == null || pkgInfo.packageName != context.packageName) {
+                finalFile.delete()
+                error("Downloaded APK failed verification")
+            }
+            onProgress(100)
+            finalFile
+        }
+    }
+
+    fun canRequestPackageInstalls(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.packageManager.canRequestPackageInstalls()
+        } else true
+    }
+
+    fun openInstallPermissionSettings(context: Context, pendingApk: File) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_PENDING_APK_PATH, pendingApk.absolutePath)
+            .apply()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:${context.packageName}")
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        }
+    }
+
+    fun resumePendingInstallIfAllowed(context: Context): Boolean {
+        if (!canRequestPackageInstalls(context)) return false
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val path = prefs.getString(KEY_PENDING_APK_PATH, null) ?: return false
+        val file = File(path)
+        prefs.edit().remove(KEY_PENDING_APK_PATH).apply()
+        if (file.exists() && file.length() > 100_000L) {
+            installApk(context, file)
+            return true
+        }
+        return false
+    }
+
+    fun clearPendingInstall(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove(KEY_PENDING_APK_PATH)
+            .apply()
     }
 
     fun installApk(context: Context, file: File) {
+        clearPendingInstall(context)
         val uri = FileProvider.getUriForFile(
             context,
             "${context.packageName}.fileprovider",

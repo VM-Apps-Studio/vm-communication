@@ -4,19 +4,27 @@ import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.runtime.*
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import com.vmapps.communication.data.PreferencesManager
 import com.vmapps.communication.ui.navigation.AppNavHost
 import com.vmapps.communication.ui.theme.VMCommunicationTheme
+import com.vmapps.communication.update.AppUpdater
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val prefs = PreferencesManager(this)
         setContent {
             val isDark by prefs.darkModeFlow.collectAsState(initial = false)
+            val isAmoled by prefs.amoledBlackFlow.collectAsState(initial = false)
+            val accentTheme by prefs.accentThemeFlow.collectAsState(initial = "teal")
             val lang by prefs.languageFlow.collectAsState(initial = "hi")
 
             val baseContext = LocalContext.current
@@ -29,10 +37,19 @@ class MainActivity : ComponentActivity() {
             }
 
             CompositionLocalProvider(LocalContext provides localizedContext) {
-                VMCommunicationTheme(darkTheme = isDark) {
+                VMCommunicationTheme(
+                    darkTheme = isDark,
+                    amoledBlack = isAmoled,
+                    accentTheme = accentTheme
+                ) {
                     AppNavHost(prefs = prefs)
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        AppUpdater.resumePendingInstallIfAllowed(this)
     }
 }
