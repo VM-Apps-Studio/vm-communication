@@ -45,7 +45,7 @@ data class CallRecord(
     val id: String = "",
     val peerName: String = "",
     val peerHandle: String = "",
-    val direction: String = "outgoing", // incoming, outgoing, missed
+    val direction: String = "outgoing",
     val type: String = "audio",
     val durationSec: Int = 0,
     val startedAt: Long = System.currentTimeMillis()

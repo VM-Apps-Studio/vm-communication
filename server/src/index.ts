@@ -23,7 +23,7 @@ export default {
     }
 
     if (url.pathname === "/health") {
-      return Response.json({ status: "ok", version: "1.1.0" }, { headers: corsHeaders });
+      return Response.json({ status: "ok", version: "1.1.1" }, { headers: corsHeaders });
     }
 
     const authHeader = request.headers.get("Authorization") || "";
