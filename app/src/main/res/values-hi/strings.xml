@@ -13,9 +13,11 @@
     <string name="about_hint">आपके बारे में (वैकल्पिक)</string>
     <string name="save_profile">सेव करें और आगे बढ़ें</string>
     <string name="chats">चैट्स</string>
+    <string name="calls">कॉल्स</string>
     <string name="contacts">संपर्क</string>
     <string name="settings">सेटिंग्स</string>
     <string name="no_chats_yet">अभी कोई चैट नहीं है। बातचीत शुरू करने के लिए हैंडल से दोस्त जोड़ें।</string>
+    <string name="no_calls_yet">अभी कोई कॉल हिस्ट्री नहीं है।</string>
     <string name="type_message">संदेश लिखें…</string>
     <string name="send">भेजें</string>
     <string name="language">भाषा</string>
@@ -53,5 +55,15 @@
     <string name="offline">ऑफ़लाइन</string>
     <string name="edited">संपादित</string>
     <string name="preview_ui_btn">ऐप UI प्रीव्यू देखें (बिना लॉगिन)</string>
-    <string name="version_label">वर्ज़न 1.0.2</string>
+    <string name="version_label">वर्ज़न 1.1.0</string>
+    <string name="audio_call">ऑडियो कॉल</string>
+    <string name="calling">कॉल लग रही है…</string>
+    <string name="mute">म्यूट</string>
+    <string name="unmute">अनम्यूट</string>
+    <string name="speaker">स्पीकर</string>
+    <string name="end_call">कॉल काटें</string>
+    <string name="call_incoming">इनकमिंग</string>
+    <string name="call_outgoing">आउटगोइंग</string>
+    <string name="call_missed">मिस्ड कॉल</string>
+    <string name="call_back">कॉल बैक</string>
 </resources>

@@ -15,7 +15,7 @@ data class ContactEntry(
     val otherUid: String = "",
     val handle: String = "",
     val name: String = "",
-    val state: String = "pending" // pending, accepted, blocked
+    val state: String = "pending"
 )
 
 data class ChatSummary(
@@ -38,5 +38,15 @@ data class ChatMessage(
     val editedAt: Long? = null,
     val deletedForEveryone: Boolean = false,
     val deletedFor: List<String> = emptyList(),
-    val deliveryState: String = "sent" // queued, sent, delivered, read
+    val deliveryState: String = "sent"
+)
+
+data class CallRecord(
+    val id: String = "",
+    val peerName: String = "",
+    val peerHandle: String = "",
+    val direction: String = "outgoing", // incoming, outgoing, missed
+    val type: String = "audio",
+    val durationSec: Int = 0,
+    val startedAt: Long = System.currentTimeMillis()
 )

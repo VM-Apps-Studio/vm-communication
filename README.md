@@ -1,15 +1,15 @@
-# VM Communication (v1.0.2)
+# VM Communication (v1.1.0)
 
 Clean, fast, ad-free global audio/video calling and real-time chat app (`com.vmapps.communication`).
 
-## What's new in v1.0.2
-- **QR Code & Invite Link** in `ContactsScreen` (`QrCodeGenerator` using ZXing).
-- **Advanced Chat Actions**: Reply, Emoji Reactions, Delete for me, Delete for everyone, Edit metadata.
-- **Realtime Presence & Typing** (`PresenceManager` using Firebase RTDB `onDisconnect`).
-- **Privacy Settings**: Hide last seen & read receipts in `SettingsScreen`.
-- Fixed XML escaping in `values/strings.xml` permanently.
+## What's new in v1.1.0
+- Added **CallHistoryScreen** and **AudioCallScreen** (mute, speaker, end call controls).
+- Added **CallState** state machine (`IDLE`, `CALLING`, `RINGING`, `CONNECTING`, `CONNECTED`, `RECONNECTING`, `ENDED`) with 45s ring timeout.
+- Added `/v1/livekit/token` route in Cloudflare Worker (`/server/src/index.ts`).
+- Updated `firestore.rules` and `firestore.indexes.json` for `calls` collection.
+- Added audio/call permissions in `AndroidManifest.xml` (`RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS`, `FOREGROUND_SERVICE`, `USE_FULL_SCREEN_INTENT`).
 
 ## Commands
 ```bash
-ship-app vm-communication latest:vm-communication -m "v1.0.2: QR invite, chat actions, presence and privacy"
+ship-app vm-communication latest:vm-communication -m "v1.1.0: audio call UI, call history, call state machine and LiveKit token endpoint"
 ```

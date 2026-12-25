@@ -2,6 +2,7 @@ package com.vmapps.communication.ui.screens
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
@@ -17,6 +18,7 @@ import com.vmapps.communication.R
 fun ChatsListScreen(
     onOpenSettings: () -> Unit,
     onOpenContacts: () -> Unit,
+    onOpenCalls: () -> Unit,
     onOpenChat: (String) -> Unit
 ) {
     Scaffold(
@@ -24,6 +26,9 @@ fun ChatsListScreen(
             TopAppBar(
                 title = { Text(stringResource(R.string.chats)) },
                 actions = {
+                    IconButton(onClick = onOpenCalls) {
+                        Icon(Icons.Default.Call, contentDescription = stringResource(R.string.calls))
+                    }
                     IconButton(onClick = onOpenContacts) {
                         Icon(Icons.Default.PersonAdd, contentDescription = stringResource(R.string.add_contact))
                     }

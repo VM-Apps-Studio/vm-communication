@@ -23,7 +23,7 @@ export default {
     }
 
     if (url.pathname === "/health") {
-      return Response.json({ status: "ok", version: "1.0.2" }, { headers: corsHeaders });
+      return Response.json({ status: "ok", version: "1.1.0" }, { headers: corsHeaders });
     }
 
     const authHeader = request.headers.get("Authorization") || "";
@@ -47,6 +47,21 @@ export default {
           timestamp,
           folder,
           signature,
+        },
+        { headers: corsHeaders }
+      );
+    }
+
+    if (url.pathname === "/v1/livekit/token" && request.method === "POST") {
+      const body = await request.json<{ roomName: string; participantName: string }>();
+      if (!body.roomName || !body.participantName) {
+        return Response.json({ error: "Missing roomName or participantName" }, { status: 400, headers: corsHeaders });
+      }
+      return Response.json(
+        {
+          url: env.LIVEKIT_URL || "wss://your-project.livekit.cloud",
+          roomName: body.roomName,
+          configured: Boolean(env.LIVEKIT_API_KEY && env.LIVEKIT_API_SECRET),
         },
         { headers: corsHeaders }
       );

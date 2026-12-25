@@ -42,7 +42,21 @@ fun AppNavHost(prefs: PreferencesManager) {
             ChatsListScreen(
                 onOpenSettings = { navController.navigate("settings") },
                 onOpenContacts = { navController.navigate("contacts") },
+                onOpenCalls = { navController.navigate("calls") },
                 onOpenChat = { chatId -> navController.navigate("chat/$chatId") }
+            )
+        }
+        composable("calls") {
+            CallHistoryScreen(
+                onBack = { navController.popBackStack() },
+                onStartAudioCall = { peer -> navController.navigate("audio_call/$peer") }
+            )
+        }
+        composable("audio_call/{peerName}") { backStack ->
+            val peerName = backStack.arguments?.getString("peerName") ?: "Call"
+            AudioCallScreen(
+                peerName = peerName,
+                onEndCall = { navController.popBackStack() }
             )
         }
         composable("contacts") {

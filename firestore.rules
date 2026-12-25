@@ -46,6 +46,12 @@ service cloud.firestore {
       }
     }
 
+    match /calls/{callId} {
+      allow read: if isSignedIn() && request.auth.uid in resource.data.participantIds;
+      allow create: if isSignedIn() && request.resource.data.callerId == request.auth.uid;
+      allow update: if isSignedIn() && request.auth.uid in resource.data.participantIds;
+    }
+
     match /reports/{reportId} {
       allow create: if isSignedIn() && request.resource.data.reporterId == request.auth.uid;
       allow read: if false;
