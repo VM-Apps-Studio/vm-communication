@@ -25,6 +25,7 @@ fun ChatsListScreen(
     onOpenChat: (String) -> Unit
 ) {
     var searchQuery by remember { mutableStateOf("") }
+    var selectedFilter by remember { mutableStateOf("all") }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -66,14 +67,26 @@ fun ChatsListScreen(
                 color = MaterialTheme.colorScheme.surface,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                SoftTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = stringResource(R.string.search_chats),
-                    leadingIcon = Icons.Default.Search,
-                    showClear = true,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-                )
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    SoftTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = stringResource(R.string.search_chats),
+                        leadingIcon = Icons.Default.Search,
+                        showClear = true
+                    )
+                    com.vmapps.communication.ui.components.SegmentedControl(
+                        items = listOf(
+                            "all" to stringResource(R.string.filter_all),
+                            "unread" to stringResource(R.string.filter_unread)
+                        ),
+                        selectedItem = selectedFilter,
+                        onItemSelected = { selectedFilter = it }
+                    )
+                }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
 

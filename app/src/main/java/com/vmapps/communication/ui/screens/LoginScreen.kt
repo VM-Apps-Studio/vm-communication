@@ -2,6 +2,7 @@ package com.vmapps.communication.ui.screens
 
 import android.app.Activity
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -10,15 +11,22 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockReset
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -57,11 +65,26 @@ fun LoginScreen(
 
     val enterValidEmail = stringResource(R.string.enter_valid_email)
     val passwordMinLen = stringResource(R.string.password_min_len)
+    val bgColor = MaterialTheme.colorScheme.background
+    val heroTint = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
 
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(bgColor)
     ) {
+        // Soft ambient accent gradient wash across the top hero
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(300.dp)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(heroTint, Color.Transparent)
+                    )
+                )
+        )
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -69,26 +92,37 @@ fun LoginScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .imePadding()
-                .padding(horizontal = 24.dp, vertical = 28.dp),
-            verticalArrangement = Arrangement.Center,
+                .padding(horizontal = 22.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            Spacer(Modifier.height(14.dp))
+
+            // Glowing brand hero badge
             Box(
                 modifier = Modifier
-                    .size(92.dp)
-                    .clip(RoundedCornerShape(26.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer),
+                    .size(104.dp)
+                    .clip(RoundedCornerShape(32.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)),
                 contentAlignment = Alignment.Center
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.brand_logo),
-                    contentDescription = stringResource(R.string.app_name),
+                Box(
                     modifier = Modifier
-                        .size(72.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                )
+                        .size(82.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.brand_logo),
+                        contentDescription = stringResource(R.string.app_name),
+                        modifier = Modifier
+                            .size(64.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                    )
+                }
             }
-            Spacer(Modifier.height(18.dp))
+
+            Spacer(Modifier.height(16.dp))
             Text(
                 text = stringResource(R.string.app_name),
                 style = MaterialTheme.typography.headlineMedium,
@@ -102,23 +136,37 @@ fun LoginScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
-            Spacer(Modifier.height(26.dp))
 
+            Spacer(Modifier.height(14.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                HeroPill(Icons.Default.Bolt, stringResource(R.string.pill_fast))
+                HeroPill(Icons.Default.Shield, stringResource(R.string.pill_private))
+                HeroPill(Icons.Default.Block, stringResource(R.string.pill_adfree))
+            }
+
+            Spacer(Modifier.height(24.dp))
+
+            // Floating Login Card
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surface
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                shadowElevation = 2.dp
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(18.dp),
+                        .padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     if (!bannerMsg.isNullOrBlank()) {
                         Surface(
                             color = MaterialTheme.colorScheme.primaryContainer,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
@@ -166,7 +214,7 @@ fun LoginScreen(
                     if (errorMsg != null) {
                         Surface(
                             color = MaterialTheme.colorScheme.errorContainer,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
@@ -178,48 +226,61 @@ fun LoginScreen(
                         }
                     }
 
-                    Button(
-                        onClick = {
-                            val trimmedEmail = email.trim()
-                            if (trimmedEmail.isBlank() || !trimmedEmail.contains("@")) {
-                                errorMsg = enterValidEmail
-                                return@Button
-                            }
-                            if (password.length < 6) {
-                                errorMsg = passwordMinLen
-                                return@Button
-                            }
-                            loading = true
-                            errorMsg = null
-                            bannerMsg = null
-                            scope.launch {
-                                authRepo.signInEmail(trimmedEmail, password)
-                                    .onSuccess {
-                                        val profile = authRepo.fetchMyProfile().getOrNull()
-                                        onSignedIn(profile == null || profile.handle.isBlank())
-                                    }
-                                    .onFailure { errorMsg = it.localizedMessage ?: "Sign in failed" }
-                                loading = false
-                            }
-                        },
-                        enabled = !loading,
-                        shape = CircleShape,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
+                    // Refined balanced CTA pill (not a heavy dull full-edge slab)
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center
                     ) {
-                        if (loading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary
-                            )
-                        } else {
-                            Text(
-                                stringResource(R.string.sign_in),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                        Button(
+                            onClick = {
+                                val trimmedEmail = email.trim()
+                                if (trimmedEmail.isBlank() || !trimmedEmail.contains("@")) {
+                                    errorMsg = enterValidEmail
+                                    return@Button
+                                }
+                                if (password.length < 6) {
+                                    errorMsg = passwordMinLen
+                                    return@Button
+                                }
+                                loading = true
+                                errorMsg = null
+                                bannerMsg = null
+                                scope.launch {
+                                    authRepo.signInEmail(trimmedEmail, password)
+                                        .onSuccess {
+                                            val profile = authRepo.fetchMyProfile().getOrNull()
+                                            onSignedIn(profile == null || profile.handle.isBlank())
+                                        }
+                                        .onFailure { errorMsg = it.localizedMessage ?: "Sign in failed" }
+                                    loading = false
+                                }
+                            },
+                            enabled = !loading,
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 32.dp, vertical = 12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth(0.82f)
+                                .height(48.dp)
+                        ) {
+                            if (loading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary
+                                )
+                            } else {
+                                Text(
+                                    stringResource(R.string.sign_in),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -228,7 +289,9 @@ fun LoginScreen(
             Spacer(Modifier.height(18.dp))
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -241,48 +304,55 @@ fun LoginScreen(
                 HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
 
-            FilledTonalButton(
+            Surface(
                 onClick = {
-                    scope.launch {
-                        loading = true
-                        errorMsg = null
-                        bannerMsg = null
-                        launchGoogleSignIn(activity, authRepo, GOOGLE_WEB_CLIENT_ID)
-                            .onSuccess {
-                                val profile = authRepo.fetchMyProfile().getOrNull()
-                                onSignedIn(profile == null || profile.handle.isBlank())
-                            }
-                            .onFailure { errorMsg = it.localizedMessage ?: "Google sign-in failed" }
-                        loading = false
+                    if (!loading) {
+                        scope.launch {
+                            loading = true
+                            errorMsg = null
+                            bannerMsg = null
+                            launchGoogleSignIn(activity, authRepo, GOOGLE_WEB_CLIENT_ID)
+                                .onSuccess {
+                                    val profile = authRepo.fetchMyProfile().getOrNull()
+                                    onSignedIn(profile == null || profile.handle.isBlank())
+                                }
+                                .onFailure { errorMsg = it.localizedMessage ?: "Google sign-in failed" }
+                            loading = false
+                        }
                     }
                 },
-                enabled = !loading,
                 shape = CircleShape,
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    contentColor = MaterialTheme.colorScheme.onSurface
-                ),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
+                    .fillMaxWidth(0.88f)
+                    .height(48.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Default.AccountCircle,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    text = stringResource(R.string.continue_with_google),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier.padding(horizontal = 20.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AccountCircle,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = stringResource(R.string.continue_with_google),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.weight(1f, fill = true))
+            Spacer(Modifier.height(18.dp))
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -384,6 +454,34 @@ fun LoginScreen(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun HeroPill(icon: ImageVector, label: String) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+        shape = CircleShape,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(13.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.Medium
+            )
+        }
     }
 }
 

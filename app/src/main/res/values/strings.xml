@@ -130,4 +130,12 @@
     <string name="enter_full_name">Please enter your full name</string>
     <string name="handle_min_len">Handle must be at least 3 characters</string>
     <string name="sign_up_subtitle">Create your account once to start chatting and calling</string>
+    <string name="pill_fast">Fast</string>
+    <string name="pill_private">Private</string>
+    <string name="pill_adfree">Ad-free</string>
+    <string name="filter_all">All</string>
+    <string name="filter_unread">Unread</string>
+    <string name="filter_missed">Missed</string>
+    <string name="copy_link">Copy Link</string>
+    <string name="link_copied">Invite link copied!</string>
 </resources>

@@ -130,4 +130,12 @@
     <string name="enter_full_name">कृपया अपना पूरा नाम दर्ज करें</string>
     <string name="handle_min_len">हैंडल कम से कम 3 अक्षरों का होना चाहिए</string>
     <string name="sign_up_subtitle">चैट और कॉलिंग शुरू करने के लिए एक बार अपना अकाउंट बनाएं</string>
+    <string name="pill_fast">तेज़</string>
+    <string name="pill_private">सुरक्षित</string>
+    <string name="pill_adfree">विज्ञापन-मुक्त</string>
+    <string name="filter_all">सभी</string>
+    <string name="filter_unread">अपठित</string>
+    <string name="filter_missed">मिस्ड</string>
+    <string name="copy_link">लिंक कॉपी करें</string>
+    <string name="link_copied">आमंत्रण लिंक कॉपी हो गया!</string>
 </resources>
