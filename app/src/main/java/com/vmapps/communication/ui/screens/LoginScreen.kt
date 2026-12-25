@@ -5,6 +5,8 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.CredentialManager
 import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
@@ -114,7 +116,7 @@ fun LoginScreen(
 
     OutlinedButton(
         onClick = {
-            val act = context as? Activity
+            val act = context.findActivity()
             if (act == null) {
                 errorMsg = "Activity unavailable"
             } else {
@@ -139,6 +141,13 @@ fun LoginScreen(
     }
 }
 
+
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
 
 suspend fun launchGoogleSignIn(
     activity: Activity,
