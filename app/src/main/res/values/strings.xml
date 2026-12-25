@@ -47,7 +47,7 @@
     <string name="amoled_black_sub">True #000000 dark surfaces</string>
     <string name="privacy">Privacy</string>
     <string name="hide_last_seen">Hide last seen &amp; online</string>
-    <string name="hide_last_seen_sub">Others won't see when you're active</string>
+    <string name="hide_last_seen_sub">Others won\'t see when you\'re active</string>
     <string name="hide_read_receipts">Hide read receipts</string>
     <string name="hide_read_receipts_sub">Disable blue ticks in chats</string>
     <string name="account">Account</string>
