@@ -36,6 +36,8 @@ import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.vmapps.communication.R
 import com.vmapps.communication.auth.AuthRepository
@@ -491,14 +493,24 @@ suspend fun launchGoogleSignIn(
     webClientId: String
 ): Result<Unit> = runCatching {
     val cm = CredentialManager.create(activity)
-    val option = GetGoogleIdOption.Builder()
-        .setFilterByAuthorizedAccounts(false)
-        .setServerClientId(webClientId)
+    val primaryOption = GetSignInWithGoogleOption.Builder(webClientId).build()
+    val primaryReq = GetCredentialRequest.Builder()
+        .addCredentialOption(primaryOption)
         .build()
-    val req = GetCredentialRequest.Builder()
-        .addCredentialOption(option)
-        .build()
-    val resp = cm.getCredential(activity, req)
+
+    val resp = try {
+        cm.getCredential(activity, primaryReq)
+    } catch (e: NoCredentialException) {
+        val fallbackOption = GetGoogleIdOption.Builder()
+            .setFilterByAuthorizedAccounts(false)
+            .setAutoSelectEnabled(false)
+            .setServerClientId(webClientId)
+            .build()
+        val fallbackReq = GetCredentialRequest.Builder()
+            .addCredentialOption(fallbackOption)
+            .build()
+        cm.getCredential(activity, fallbackReq)
+    }
     val googleCred = GoogleIdTokenCredential.createFrom(resp.credential.data)
     authRepo.signInWithGoogle(googleCred.idToken).getOrThrow()
 }
