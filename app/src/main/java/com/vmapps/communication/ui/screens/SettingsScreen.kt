@@ -13,26 +13,6 @@ import com.vmapps.communication.R
 import com.vmapps.communication.auth.AuthRepository
 import com.vmapps.communication.data.PreferencesManager
 import kotlinx.coroutines.launch
-import android.widget.Toast
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
-import com.vmapps.communication.BuildConfig
-import com.vmapps.communication.update.AppUpdater
-import com.vmapps.communication.update.ReleaseInfo
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -42,60 +22,6 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onSignedOut: () -> Unit
 ) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var isCheckingUpdate by remember { mutableStateOf(false) }
-    var availableRelease by remember { mutableStateOf<ReleaseInfo?>(null) }
-
-    fun triggerUpdateCheck() {
-        if (isCheckingUpdate) return
-        isCheckingUpdate = true
-        scope.launch {
-            val res = AppUpdater.fetchLatestRelease()
-            isCheckingUpdate = false
-            res.onSuccess { info ->
-                if (info.tagName.isNotBlank() && AppUpdater.isNewer(BuildConfig.VERSION_NAME, info.tagName)) {
-                    availableRelease = info
-                } else {
-                    Toast.makeText(context, "App is already up to date (${BuildConfig.VERSION_NAME})", Toast.LENGTH_SHORT).show()
-                }
-            }.onFailure {
-                Toast.makeText(context, "Update check failed", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
-    availableRelease?.let { info ->
-        AlertDialog(
-            onDismissRequest = { availableRelease = null },
-            title = { Text("Update Available: ${info.tagName}") },
-            text = {
-                Column {
-                    Text("Current: ${BuildConfig.VERSION_NAME}")
-                    if (info.notes.isNotBlank()) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(info.notes.take(400))
-                    }
-                }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    val url = info.apkUrl
-                    if (url != null) {
-                        AppUpdater.startDownload(context, url, info.tagName)
-                        Toast.makeText(context, "Downloading ${info.tagName}...", Toast.LENGTH_LONG).show()
-                    } else {
-                        Toast.makeText(context, "No APK attached in release", Toast.LENGTH_SHORT).show()
-                    }
-                    availableRelease = null
-                }) { Text("Update Now") }
-            },
-            dismissButton = {
-                TextButton(onClick = { availableRelease = null }) { Text("Later") }
-            }
-        )
-    }
-
     val isDark by prefs.darkModeFlow.collectAsState(initial = false)
     val lang by prefs.languageFlow.collectAsState(initial = "hi")
     val hideLastSeen by prefs.hideLastSeenFlow.collectAsState(initial = false)
