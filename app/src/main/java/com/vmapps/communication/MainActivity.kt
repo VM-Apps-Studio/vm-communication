@@ -42,7 +42,7 @@ class MainActivity : ComponentActivity() {
                     amoledBlack = isAmoled,
                     accentTheme = accentTheme
                 ) {
-                    AppNavHost(prefs = prefs)
+                    AppNavHost(prefs = prefs, activity = this@MainActivity)
                 }
             }
         }

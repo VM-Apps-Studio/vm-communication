@@ -1,5 +1,6 @@
 package com.vmapps.communication.ui.navigation
 
+import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.navigation.compose.NavHost
@@ -11,7 +12,7 @@ import com.vmapps.communication.data.PreferencesManager
 import com.vmapps.communication.ui.screens.*
 
 @Composable
-fun AppNavHost(prefs: PreferencesManager) {
+fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
     val navController = rememberNavController()
     val authRepo = remember { AuthRepository() }
     val chatRepo = remember { ChatRepository() }
@@ -28,6 +29,7 @@ fun AppNavHost(prefs: PreferencesManager) {
     NavHost(navController = navController, startDestination = startDestination) {
         composable("login") {
             LoginScreen(
+                activity = activity,
                 authRepo = authRepo,
                 onSuccess = {
                     navController.navigate("profile_setup") {

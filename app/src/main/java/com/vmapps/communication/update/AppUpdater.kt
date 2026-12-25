@@ -8,6 +8,7 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.vmapps.communication.BuildConfig
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
@@ -65,6 +66,7 @@ object AppUpdater {
     private fun fetchFromSharedRegistry(): ReleaseInfo? {
         val conn = (URL(SHARED_VERSIONS_URL).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
+            setRequestProperty("User-Agent", "VM-Communication/${BuildConfig.VERSION_NAME}")
             connectTimeout = 10000
             readTimeout = 10000
             useCaches = false
@@ -85,8 +87,15 @@ object AppUpdater {
         val conn = (URL(GITHUB_RELEASES_API).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("User-Agent", "VM-Communication/${BuildConfig.VERSION_NAME}")
             connectTimeout = 12000
             readTimeout = 12000
+        }
+        if (conn.responseCode == 404) {
+            return ReleaseInfo(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE, null, "")
+        }
+        if (conn.responseCode !in 200..299) {
+            error("HTTP ${conn.responseCode}")
         }
         val body = conn.inputStream.bufferedReader().use { it.readText() }
         val json = JSONObject(body)

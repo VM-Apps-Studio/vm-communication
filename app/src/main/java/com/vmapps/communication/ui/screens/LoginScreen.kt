@@ -1,8 +1,7 @@
 package com.vmapps.communication.ui.screens
 
 import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -20,7 +19,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -41,6 +39,7 @@ private const val GOOGLE_WEB_CLIENT_ID =
 
 @Composable
 fun LoginScreen(
+    activity: ComponentActivity,
     authRepo: AuthRepository,
     onSuccess: () -> Unit,
     onPreviewUi: () -> Unit
@@ -50,7 +49,6 @@ fun LoginScreen(
     var loading by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -145,16 +143,25 @@ fun LoginScreen(
 
                     Button(
                         onClick = {
+                            val trimmedEmail = email.trim()
+                            if (trimmedEmail.isBlank() || !trimmedEmail.contains("@")) {
+                                errorMsg = "Enter a valid email address"
+                                return@Button
+                            }
+                            if (password.length < 6) {
+                                errorMsg = "Password must be at least 6 characters"
+                                return@Button
+                            }
                             loading = true
                             errorMsg = null
                             scope.launch {
-                                authRepo.signInEmail(email.trim(), password)
+                                authRepo.signInEmail(trimmedEmail, password)
                                     .onSuccess { onSuccess() }
-                                    .onFailure { errorMsg = it.localizedMessage }
+                                    .onFailure { errorMsg = it.localizedMessage ?: "Sign in failed" }
                                 loading = false
                             }
                         },
-                        enabled = !loading && email.isNotBlank() && password.length >= 6,
+                        enabled = !loading,
                         shape = CircleShape,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -177,16 +184,25 @@ fun LoginScreen(
 
                     FilledTonalButton(
                         onClick = {
+                            val trimmedEmail = email.trim()
+                            if (trimmedEmail.isBlank() || !trimmedEmail.contains("@")) {
+                                errorMsg = "Enter a valid email address first"
+                                return@FilledTonalButton
+                            }
+                            if (password.length < 6) {
+                                errorMsg = "Password must be at least 6 characters"
+                                return@FilledTonalButton
+                            }
                             loading = true
                             errorMsg = null
                             scope.launch {
-                                authRepo.signUpEmail(email.trim(), password)
+                                authRepo.signUpEmail(trimmedEmail, password)
                                     .onSuccess { onSuccess() }
-                                    .onFailure { errorMsg = it.localizedMessage }
+                                    .onFailure { errorMsg = it.localizedMessage ?: "Account creation failed" }
                                 loading = false
                             }
                         },
-                        enabled = !loading && email.isNotBlank() && password.length >= 6,
+                        enabled = !loading,
                         shape = CircleShape,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -221,18 +237,13 @@ fun LoginScreen(
 
             FilledTonalButton(
                 onClick = {
-                    val act = context.findActivity()
-                    if (act == null) {
-                        errorMsg = "Activity unavailable"
-                    } else {
-                        scope.launch {
-                            loading = true
-                            errorMsg = null
-                            val res = launchGoogleSignIn(act, authRepo, GOOGLE_WEB_CLIENT_ID)
-                            loading = false
-                            res.onSuccess { onSuccess() }
-                                .onFailure { errorMsg = it.localizedMessage ?: "Google sign-in failed" }
-                        }
+                    scope.launch {
+                        loading = true
+                        errorMsg = null
+                        val res = launchGoogleSignIn(activity, authRepo, GOOGLE_WEB_CLIENT_ID)
+                        loading = false
+                        res.onSuccess { onSuccess() }
+                            .onFailure { errorMsg = it.localizedMessage ?: "Google sign-in failed" }
                     }
                 },
                 enabled = !loading,
@@ -278,12 +289,6 @@ fun LoginScreen(
             }
         }
     }
-}
-
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
 }
 
 suspend fun launchGoogleSignIn(
