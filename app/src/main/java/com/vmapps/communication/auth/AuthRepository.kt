@@ -1,6 +1,7 @@
 package com.vmapps.communication.auth
 
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.firestore.FirebaseFirestore
 import com.vmapps.communication.data.UserProfile
 import kotlinx.coroutines.tasks.await
@@ -33,6 +34,11 @@ class AuthRepository(
             val profile = UserProfile(uid = uid, handle = handle, name = name.trim(), about = about.trim())
             tx.set(db.collection("users").document(uid), profile)
         }.await()
+    }
+
+    suspend fun signInWithGoogle(idToken: String): Result<Unit> = runCatching {
+        val cred = GoogleAuthProvider.getCredential(idToken, null)
+        auth.signInWithCredential(cred).await()
     }
 
     fun signOut() = auth.signOut()

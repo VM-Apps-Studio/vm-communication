@@ -1,4 +1,9 @@
 package com.vmapps.communication.ui.screens
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.CredentialManager
+import android.app.Activity
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
@@ -104,8 +109,49 @@ fun LoginScreen(
             Text(stringResource(R.string.create_account))
         }
         Spacer(Modifier.height(16.dp))
+
+    OutlinedButton(
+        onClick = {
+            val act = context as? Activity
+            if (act == null) {
+                errorMsg = "Activity unavailable"
+            } else {
+                scope.launch {
+                    loading = true
+                    errorMsg = null
+                    val res = launchGoogleSignIn(act, authRepo, "YOUR_WEB_CLIENT_ID")
+                    loading = false
+                    res.onSuccess { onSuccess() }.onFailure { errorMsg = it.message ?: "Google sign-in failed" }
+                }
+            }
+        },
+        enabled = !loading,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text("Continue with Google")
+    }
+
         TextButton(onClick = onPreviewUi) {
             Text(stringResource(R.string.preview_ui_btn))
         }
     }
+}
+
+
+suspend fun launchGoogleSignIn(
+    activity: Activity,
+    authRepo: com.vmapps.communication.auth.AuthRepository,
+    webClientId: String,
+): Result<Unit> = runCatching {
+    val cm = CredentialManager.create(activity)
+    val option = GetGoogleIdOption.Builder()
+        .setFilterByAuthorizedAccounts(false)
+        .setServerClientId(webClientId)
+        .build()
+    val req = GetCredentialRequest.Builder()
+        .addCredentialOption(option)
+        .build()
+    val resp = cm.getCredential(activity, req)
+    val googleCred = GoogleIdTokenCredential.createFrom(resp.credential.data)
+    authRepo.signInWithGoogle(googleCred.idToken).getOrThrow()
 }
