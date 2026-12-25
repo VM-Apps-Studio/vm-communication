@@ -57,11 +57,34 @@ jobs:
           EOF
           fi
 
-      - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon
+      - name: Decode Keystore if VM_KEYSTORE_BASE64 is set
+        env:
+          VM_KEYSTORE_BASE64: ${{ secrets.VM_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$VM_KEYSTORE_BASE64" ]; then
+            echo "$VM_KEYSTORE_BASE64" | base64 -d > app/release.jks
+          fi
+
+      - name: Build Debug & Signed Release APK
+        env:
+          VM_KEYSTORE_PASSWORD: ${{ secrets.VM_KEYSTORE_PASSWORD }}
+          VM_KEY_ALIAS: ${{ secrets.VM_KEY_ALIAS }}
+          VM_KEY_PASSWORD: ${{ secrets.VM_KEY_PASSWORD }}
+        run: |
+          gradle assembleDebug --no-daemon
+          if [ -f app/release.jks ] && [ -n "$VM_KEYSTORE_PASSWORD" ] && [ -n "$VM_KEY_ALIAS" ] && [ -n "$VM_KEY_PASSWORD" ]; then
+            gradle assembleRelease --no-daemon
+          fi
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
           name: vm-communication-debug
           path: app/build/outputs/apk/debug/*.apk
+
+      - name: Upload Signed Release APK
+        if: hashFiles('app/build/outputs/apk/release/*.apk') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: vm-communication-release
+          path: app/build/outputs/apk/release/*.apk
