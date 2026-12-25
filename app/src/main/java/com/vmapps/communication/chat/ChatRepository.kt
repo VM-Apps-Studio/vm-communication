@@ -1,5 +1,6 @@
 package com.vmapps.communication.chat
 
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import com.vmapps.communication.data.ChatMessage
@@ -29,22 +30,57 @@ class ChatRepository(private val db: FirebaseFirestore = FirebaseFirestore.getIn
         awaitClose { listener.remove() }
     }
 
-    suspend fun sendMessage(chatId: String, senderId: String, text: String): Result<Unit> = runCatching {
+    suspend fun sendMessage(
+        chatId: String,
+        senderId: String,
+        text: String,
+        replyToText: String? = null
+    ): Result<Unit> = runCatching {
         val clean = text.trim()
         require(clean.isNotEmpty())
         val msg = ChatMessage(
             clientId = UUID.randomUUID().toString(),
             senderId = senderId,
             text = clean,
+            replyToText = replyToText,
             createdAt = System.currentTimeMillis(),
             deliveryState = "sent"
         )
         db.collection("chats").document(chatId)
             .collection("messages")
-            .add(msg)
+            .document(msg.clientId)
+            .set(msg)
             .await()
         db.collection("chats").document(chatId)
             .update(mapOf("lastMessage" to clean, "updatedAt" to msg.createdAt))
+            .await()
+    }
+
+    suspend fun editMessage(chatId: String, messageId: String, newText: String): Result<Unit> = runCatching {
+        db.collection("chats").document(chatId)
+            .collection("messages").document(messageId)
+            .update(mapOf("text" to newText.trim(), "editedAt" to System.currentTimeMillis()))
+            .await()
+    }
+
+    suspend fun deleteForEveryone(chatId: String, messageId: String): Result<Unit> = runCatching {
+        db.collection("chats").document(chatId)
+            .collection("messages").document(messageId)
+            .update(mapOf("text" to "", "deletedForEveryone" to true))
+            .await()
+    }
+
+    suspend fun deleteForMe(chatId: String, messageId: String, uid: String): Result<Unit> = runCatching {
+        db.collection("chats").document(chatId)
+            .collection("messages").document(messageId)
+            .update("deletedFor", FieldValue.arrayUnion(uid))
+            .await()
+    }
+
+    suspend fun toggleReaction(chatId: String, messageId: String, uid: String, emoji: String): Result<Unit> = runCatching {
+        db.collection("chats").document(chatId)
+            .collection("messages").document(messageId)
+            .update("reactions.$uid", emoji)
             .await()
     }
 }

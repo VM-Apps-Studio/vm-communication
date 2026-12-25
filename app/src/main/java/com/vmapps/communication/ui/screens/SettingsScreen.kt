@@ -24,6 +24,8 @@ fun SettingsScreen(
 ) {
     val isDark by prefs.darkModeFlow.collectAsState(initial = false)
     val lang by prefs.languageFlow.collectAsState(initial = "hi")
+    val hideLastSeen by prefs.hideLastSeenFlow.collectAsState(initial = false)
+    val hideReadReceipts by prefs.hideReadReceiptsFlow.collectAsState(initial = false)
     val scope = rememberCoroutineScope()
 
     Scaffold(
@@ -71,6 +73,33 @@ fun SettingsScreen(
                         label = { Text(stringResource(R.string.english)) }
                     )
                 }
+            }
+
+            HorizontalDivider()
+            Text(stringResource(R.string.privacy), style = MaterialTheme.typography.titleSmall)
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(stringResource(R.string.hide_last_seen))
+                Switch(
+                    checked = hideLastSeen,
+                    onCheckedChange = { scope.launch { prefs.setHideLastSeen(it) } }
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(stringResource(R.string.hide_read_receipts))
+                Switch(
+                    checked = hideReadReceipts,
+                    onCheckedChange = { scope.launch { prefs.setHideReadReceipts(it) } }
+                )
             }
 
             Spacer(Modifier.height(8.dp))

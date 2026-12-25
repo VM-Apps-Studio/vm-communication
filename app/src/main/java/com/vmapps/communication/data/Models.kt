@@ -7,7 +7,15 @@ data class UserProfile(
     val photoUrl: String = "",
     val about: String = "",
     val hideLastSeen: Boolean = false,
+    val hideReadReceipts: Boolean = false,
     val createdAt: Long = System.currentTimeMillis()
+)
+
+data class ContactEntry(
+    val otherUid: String = "",
+    val handle: String = "",
+    val name: String = "",
+    val state: String = "pending" // pending, accepted, blocked
 )
 
 data class ChatSummary(
@@ -15,6 +23,7 @@ data class ChatSummary(
     val title: String = "",
     val members: List<String> = emptyList(),
     val lastMessage: String = "",
+    val unreadCount: Int = 0,
     val updatedAt: Long = System.currentTimeMillis()
 )
 
@@ -23,7 +32,11 @@ data class ChatMessage(
     val clientId: String = "",
     val senderId: String = "",
     val text: String = "",
+    val replyToText: String? = null,
+    val reactions: Map<String, String> = emptyMap(),
     val createdAt: Long = System.currentTimeMillis(),
     val editedAt: Long? = null,
-    val deliveryState: String = "sent"
+    val deletedForEveryone: Boolean = false,
+    val deletedFor: List<String> = emptyList(),
+    val deliveryState: String = "sent" // queued, sent, delivered, read
 )
