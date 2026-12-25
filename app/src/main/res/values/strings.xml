@@ -27,7 +27,7 @@
     <string name="up_to_date">You are on the latest version</string>
     <string name="sign_out">Sign Out</string>
     <string name="add_contact">Add Contact</string>
-    <string name="enter_handle_to_add">Enter friend's handle</string>
+    <string name="enter_handle_to_add">Enter friend\'s handle</string>
     <string name="send_request">Send Request</string>
     <string name="request_sent">Request sent</string>
     <string name="loading">Loading…</string>
