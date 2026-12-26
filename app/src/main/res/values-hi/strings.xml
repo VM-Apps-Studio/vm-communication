@@ -121,16 +121,15 @@
     <string name="user_not_found">इस हैंडल से कोई यूज़र नहीं मिला।</string>
     <string name="cannot_add_self">आप स्वयं को नहीं जोड़ सकते।</string>
 <string name="incoming_requests">आने वाले अनुरोध</string>
-    <string name="guide_step1_title">1. साइन इन और नया अकाउंट</string>
-    <string name="guide_step1_desc">Google से या ईमेल व पासवर्ड से साइन इन करें। नए यूज़र Create Account में अपना नाम व यूनिक @handle बनाकर वापस साइन इन करें। पासवर्ड भूलने पर Forgot Password से रीसेट लिंक मँगाएं।</string>
-    <string name="guide_step2_title">2. अपना @handle और QR साझा करें</string>
-    <string name="guide_step2_desc">Contacts या Settings में QR आइकन पर टैप करके अपना व्यक्तिगत @handle QR कोड देखें, लिंक कॉपी करें या दोस्तों को शेयर करें।</string>
-    <string name="guide_step3_title">3. दोस्त जोड़ें और अनुरोध स्वीकार करें</string>
-    <string name="guide_step3_desc">Contacts में किसी दोस्त का @handle खोजकर अनुरोध भेजें। उनके Accept करते ही वह आपकी My Contacts लिस्ट में जुड़ जाएंगे।</string>
-    <string name="guide_step4_title">4. चैट और कॉलिंग</string>
-    <string name="guide_step4_desc">किसी भी संपर्क पर टैप करके चैट खोलें। किसी संदेश को देर तक दबाकर रिएक्शन, रिप्लाई या डिलीट करें। ऑडियो व वीडियो कॉल बटन चैट हेडर और Calls टैब में उपलब्ध हैं।</string>
-    <string name="guide_step5_title">5. थीम, प्राइवेसी और ऑटो-अपडेट</string>
-    <string name="guide_step5_desc">Settings → दिखावट में लाइट, डार्क, AMOLED और 6+1 थीम चुनें। ऐप खुलते ही नया अपडेट अपने-आप चेक होकर सामने दिखता है।</string>
+
+
+
+
+
+
+
+
+
     <string name="close">बंद करें</string>
     <string name="open_chat">चैट खोलें</string>
     <string name="account_email_readonly">अकाउंट ईमेल (केवल देखने के लिए)</string>
@@ -153,4 +152,17 @@
     <string name="call_permission_required">कॉल के लिए माइक्रोफोन/कैमरा अनुमति आवश्यक है</string>
     <string name="call_switch_camera">कैमरा बदलें</string>
     <string name="no_contacts_yet_call">ऑडियो या वीडियो कॉल शुरू करने के लिए पहले किसी संपर्क को जोड़ें।</string>
+    <string name="guide_intro">यह सरल, कदम-दर-कदम गाइड है ताकि कोई भी नया व्यक्ति पढ़कर आसानी से VM Communication में चैटिंग और कॉलिंग कर सके।</string>
+    <string name="guide_step1_title">1. लॉगिन करें और अपना @handle चुनें</string>
+    <string name="guide_step1_desc">Google या Email व Password से लॉगिन करें। पहली बार अपना नाम (Display Name) और एक यूनिक @handle (जैसे @rahul) चुनें — यही आपका पता होगा जिससे दोस्त बिना फ़ोन नंबर के आपको खोज सकेंगे। EN | HI बटन से आप कभी भी भाषा बदल सकते हैं।</string>
+    <string name="guide_step2_title">2. दोस्त जोड़ें और QR शेयर करें</string>
+    <string name="guide_step2_desc">Contacts टैब में दोस्त का @handle खोजकर Request भेजें। उनके Accept करते ही वह आपकी लिस्ट में दिखने लगेंगे। आई हुई रिक्वेस्ट ऊपर दिखेंगी, जहाँ से Accept या Decline करें। अपना @handle जल्दी देने के लिए Settings में QR आइकन टैप कर शेयर करें।</string>
+    <string name="guide_step3_title">3. चैटिंग शुरू करें</string>
+    <string name="guide_step3_desc">Contacts में किसी भी दोस्त के नाम पर टैप करके चैट खोलें। सारी बातचीत Chats टैब में एक जगह रहती है और ऊपर सर्च से कोई भी चैट तुरंत ढूँढी जा सकती है। किसी मैसेज को देर तक दबाकर रिएक्शन, रिप्लाई या डिलीट कर सकते हैं।</string>
+    <string name="guide_step4_title">4. ऑडियो और वीडियो कॉल करें</string>
+    <string name="guide_step4_desc">चैट के अंदर ऊपर फ़ोन/कैमरा आइकन से, या Calls टैब में संपर्क चुनकर कॉल शुरू करें। पहली बार Microphone (और वीडियो के लिए Camera) की अनुमति Allow करें। कॉल के दौरान Mute, Speaker, Video On/Off, Switch Camera और End Call बटन इस्तेमाल करें। ये कॉल सीधे फ़ोन-से-फ़ोन (P2P) जुड़ते हैं और इनमें कोई डेली या मंथली मिनट लिमिट नहीं है।</string>
+    <string name="guide_step5_title">5. ब्लॉक, अनब्लॉक और प्राइवेसी</string>
+    <string name="guide_step5_desc">किसी से बात न करनी हो तो Contacts में उसके आगे Block आइकन टैप करें; बाद में Blocked Users से कभी भी Unblock कर सकते हैं। Settings → Privacy से Last Seen छिपा सकते हैं। Edit Profile में आपका ईमेल सुरक्षित (Read-only) रहता है।</string>
+    <string name="guide_step6_title">6. थीम और ऐप अपडेट</string>
+    <string name="guide_step6_desc">Settings → Appearance से Light, Dark या AMOLED मोड और 6 संतुलित रंग थीम चुनें। ऐप खुलते ही नया अपडेट अपने-आप चेक होता है, या Settings → Check for Updates से एक क्लिक में डाउनलोड व इंस्टॉल करें।</string>
 </resources>

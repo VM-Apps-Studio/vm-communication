@@ -121,16 +121,15 @@
     <string name="user_not_found">No user found with this handle.</string>
     <string name="cannot_add_self">You cannot add yourself.</string>
 <string name="incoming_requests">Friend Requests</string>
-    <string name="guide_step1_title">1. Sign In &amp; Create Account</string>
-    <string name="guide_step1_desc">Use Google Sign-In or Email &amp; Password. New users can tap Create Account to set their name and unique @handle, then sign in. Forgot Password sends a reset link to your email.</string>
-    <string name="guide_step2_title">2. Share Your @handle &amp; QR</string>
-    <string name="guide_step2_desc">Open Contacts or Settings and tap the QR icon to view, copy, or share your personal @handle invite link.</string>
-    <string name="guide_step3_title">3. Add Friends &amp; Accept Requests</string>
-    <string name="guide_step3_desc">Search any friend\'s @handle in Contacts and send a request. Once they tap Accept, they appear in My Contacts for instant messaging.</string>
-    <string name="guide_step4_title">4. Chats &amp; Calling</string>
-    <string name="guide_step4_desc">Tap a contact to open chat. Long-press any message to react, reply, or delete. Audio and Video call buttons sit in the chat header and Calls tab.</string>
-    <string name="guide_step5_title">5. Themes, Privacy &amp; Auto-Update</string>
-    <string name="guide_step5_desc">Open Settings → Appearance for Light, Dark, AMOLED, and 6+1 accent themes. App updates check automatically on startup and inside Settings.</string>
+
+
+
+
+
+
+
+
+
     <string name="close">Close</string>
     <string name="open_chat">Open Chat</string>
     <string name="account_email_readonly">Account Email (read-only)</string>
@@ -153,4 +152,17 @@
     <string name="call_permission_required">Microphone/Camera permission required for calls</string>
     <string name="call_switch_camera">Switch Camera</string>
     <string name="no_contacts_yet_call">Add a contact first to start an audio or video call.</string>
+    <string name="guide_intro">A simple step-by-step guide so anyone can start chatting and calling on VM Communication with ease.</string>
+    <string name="guide_step1_title">1. Sign In &amp; Choose Your @handle</string>
+    <string name="guide_step1_desc">Sign in with Google or Email &amp; Password. On your first login, pick a Display Name and a unique @handle (like @rahul) so friends can find you without a phone number. Switch between English and Hindi anytime using the EN | HI toggle.</string>
+    <string name="guide_step2_title">2. Add Friends &amp; Share Your QR</string>
+    <string name="guide_step2_desc">Open the Contacts tab, search a friend's @handle, and send a request. Once they tap Accept, they appear in your list. Incoming requests appear at the top so you can Accept or Decline. Tap the QR icon in Settings to share your own @handle easily.</string>
+    <string name="guide_step3_title">3. Start Chatting</string>
+    <string name="guide_step3_desc">Tap any friend in Contacts to open a chat. All your conversations stay organized in the Chats tab, and you can use the search bar at the top to find any chat quickly. Long-press a message to react, reply, or delete.</string>
+    <string name="guide_step4_title">4. Audio &amp; Video Calling</string>
+    <string name="guide_step4_desc">Start a call from the Phone/Video icons inside any chat, or open the Calls tab and pick a contact. Allow Microphone (and Camera for video) when asked. Use Mute, Speaker, Video On/Off, Switch Camera, or End Call during the call. Calls connect directly phone-to-phone with no daily or monthly minute limit — only your regular internet data is used.</string>
+    <string name="guide_step5_title">5. Block, Unblock &amp; Privacy</string>
+    <string name="guide_step5_desc">To stop messages from someone, tap the Block icon next to their name in Contacts; you can Unblock them anytime under Blocked Users. In Settings → Privacy, you can hide your Last Seen status. Your email stays read-only inside Edit Profile.</string>
+    <string name="guide_step6_title">6. Themes &amp; App Updates</string>
+    <string name="guide_step6_desc">Open Settings → Appearance to choose Light, Dark, or AMOLED mode along with 6 balanced color themes. Updates check automatically when the app opens, or tap Settings → Check for Updates to download and install the latest version in one tap.</string>
 </resources>
