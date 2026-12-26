@@ -1,0 +1,134 @@
+package com.vmapps.communication.data
+
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.tasks.await
+
+class ContactsRepository(
+    private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
+    private val db: FirebaseFirestore = FirebaseFirestore.getInstance()
+) {
+    private val myUid get() = auth.currentUser?.uid
+
+    suspend fun findUserByHandle(handleRaw: String): Result<UserProfile?> = runCatching {
+        val clean = handleRaw.trim().lowercase().removePrefix("@").replace(Regex("[^a-z0-9._]"), "")
+        if (clean.length < 3) return@runCatching null
+        val handleSnap = db.collection("handles").document(clean).get().await()
+        if (!handleSnap.exists()) return@runCatching null
+        val uid = handleSnap.getString("uid") ?: return@runCatching null
+        val userSnap = db.collection("users").document(uid).get().await()
+        userSnap.toObject(UserProfile::class.java)?.copy(uid = uid)
+    }
+
+    suspend fun sendFriendRequest(target: UserProfile): Result<Unit> = runCatching {
+        val uid = myUid ?: error("Not signed in")
+        if (target.uid == uid) error("Cannot add yourself")
+        val myProfile = db.collection("users").document(uid).get().await()
+            .toObject(UserProfile::class.java)
+            ?: UserProfile(uid = uid, name = auth.currentUser?.displayName.orEmpty(), handle = "")
+        val reqEntry = ContactEntry(
+            otherUid = uid,
+            handle = myProfile.handle,
+            name = myProfile.name.ifBlank { myProfile.handle },
+            state = "pending"
+        )
+        db.collection("users").document(target.uid)
+            .collection("requests").document(uid)
+            .set(reqEntry, SetOptions.merge())
+            .await()
+    }
+
+    fun observeIncomingRequests(): Flow<List<ContactEntry>> = callbackFlow {
+        val uid = myUid
+        if (uid == null) {
+            trySend(emptyList())
+            close()
+            return@callbackFlow
+        }
+        val listener = db.collection("users").document(uid)
+            .collection("requests")
+            .addSnapshotListener { snap, err ->
+                if (err != null) {
+                    trySend(emptyList())
+                    return@addSnapshotListener
+                }
+                val list = snap?.documents?.mapNotNull { doc ->
+                    doc.toObject(ContactEntry::class.java)?.copy(otherUid = doc.id)
+                } ?: emptyList()
+                trySend(list)
+            }
+        awaitClose { listener.remove() }
+    }
+
+    fun observeMyContacts(): Flow<List<ContactEntry>> = callbackFlow {
+        val uid = myUid
+        if (uid == null) {
+            trySend(emptyList())
+            close()
+            return@callbackFlow
+        }
+        val listener = db.collection("users").document(uid)
+            .collection("contacts")
+            .addSnapshotListener { snap, err ->
+                if (err != null) {
+                    trySend(emptyList())
+                    return@addSnapshotListener
+                }
+                val list = snap?.documents?.mapNotNull { doc ->
+                    doc.toObject(ContactEntry::class.java)?.copy(otherUid = doc.id)
+                } ?: emptyList()
+                trySend(list)
+            }
+        awaitClose { listener.remove() }
+    }
+
+    suspend fun acceptRequest(entry: ContactEntry): Result<Unit> = runCatching {
+        val uid = myUid ?: error("Not signed in")
+        val myProfile = db.collection("users").document(uid).get().await()
+            .toObject(UserProfile::class.java)
+            ?: UserProfile(uid = uid, name = auth.currentUser?.displayName.orEmpty())
+
+        val acceptedForMe = entry.copy(state = "accepted")
+        val acceptedForOther = ContactEntry(
+            otherUid = uid,
+            handle = myProfile.handle,
+            name = myProfile.name.ifBlank { myProfile.handle },
+            state = "accepted"
+        )
+        db.collection("users").document(uid).collection("contacts").document(entry.otherUid)
+            .set(acceptedForMe).await()
+        db.collection("users").document(entry.otherUid).collection("contacts").document(uid)
+            .set(acceptedForOther).await()
+        db.collection("users").document(uid).collection("requests").document(entry.otherUid)
+            .delete().await()
+    }
+
+    suspend fun declineRequest(entry: ContactEntry): Result<Unit> = runCatching {
+        val uid = myUid ?: error("Not signed in")
+        db.collection("users").document(uid).collection("requests").document(entry.otherUid)
+            .delete().await()
+    }
+
+    suspend fun openOrCreateDirectChat(otherUid: String, otherName: String): Result<String> = runCatching {
+        val uid = myUid ?: error("Not signed in")
+        val chatId = listOf(uid, otherUid).sorted().joinToString("_")
+        val chatRef = db.collection("chats").document(chatId)
+        val snap = chatRef.get().await()
+        if (!snap.exists()) {
+            chatRef.set(
+                mapOf(
+                    "id" to chatId,
+                    "title" to otherName,
+                    "members" to listOf(uid, otherUid),
+                    "lastMessage" to "",
+                    "updatedAt" to System.currentTimeMillis()
+                )
+            ).await()
+        }
+        chatId
+    }
+}

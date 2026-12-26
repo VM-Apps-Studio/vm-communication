@@ -6,11 +6,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.vmapps.communication.BuildConfig
 import com.vmapps.communication.R
 import com.vmapps.communication.auth.AuthRepository
 import com.vmapps.communication.chat.ChatRepository
+import com.vmapps.communication.data.ContactsRepository
 import com.vmapps.communication.data.PreferencesManager
-import com.vmapps.communication.BuildConfig
 import com.vmapps.communication.ui.components.UpdateDialog
 import com.vmapps.communication.ui.screens.*
 import com.vmapps.communication.update.AppUpdater
@@ -21,6 +22,7 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
     val navController = rememberNavController()
     val authRepo = remember { AuthRepository() }
     val chatRepo = remember { ChatRepository() }
+    val contactsRepo = remember { ContactsRepository() }
     val startDestination = if (authRepo.currentUser != null) "chats" else "login"
 
     var pendingLoginEmail by remember { mutableStateOf("") }
@@ -116,6 +118,21 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
                 onBack = { navController.popBackStack() }
             )
         }
+        composable("appearance_settings") {
+            AppearanceSettingsScreen(
+                prefs = prefs,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable("privacy_settings") {
+            PrivacySettingsScreen(
+                prefs = prefs,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable("user_guide") {
+            UserGuideScreen(onBack = { navController.popBackStack() })
+        }
         composable("chats") {
             ChatsListScreen(
                 onOpenTab = navigateTab,
@@ -126,7 +143,12 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
             CallHistoryScreen(onOpenTab = navigateTab)
         }
         composable("contacts") {
-            ContactsScreen(authRepo = authRepo, onOpenTab = navigateTab)
+            ContactsScreen(
+                authRepo = authRepo,
+                contactsRepo = contactsRepo,
+                onOpenTab = navigateTab,
+                onOpenChat = { chatId -> navController.navigate("chat/$chatId") }
+            )
         }
         composable("chat/{chatId}") { backStack ->
             val chatId = backStack.arguments?.getString("chatId") ?: return@composable
@@ -143,6 +165,9 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
                 prefs = prefs,
                 authRepo = authRepo,
                 onOpenTab = navigateTab,
+                onOpenAppearance = { navController.navigate("appearance_settings") },
+                onOpenPrivacy = { navController.navigate("privacy_settings") },
+                onOpenGuide = { navController.navigate("user_guide") },
                 onEditProfile = { navController.navigate("edit_profile") },
                 onSignedOut = {
                     pendingLoginBanner = null

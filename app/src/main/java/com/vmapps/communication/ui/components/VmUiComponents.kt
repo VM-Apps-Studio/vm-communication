@@ -12,7 +12,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Call
@@ -66,6 +68,8 @@ fun SoftTextField(
     singleLine: Boolean = true,
     maxLines: Int = 1,
     keyboardType: KeyboardType = KeyboardType.Text,
+    imeAction: ImeAction = ImeAction.Default,
+    onImeAction: (() -> Unit)? = null,
     showClear: Boolean = false
 ) {
     var passwordVisible by remember { mutableStateOf(false) }
@@ -126,7 +130,14 @@ fun SoftTextField(
         } else {
             VisualTransformation.None
         },
-        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction),
+        keyboardActions = KeyboardActions(
+            onDone = { onImeAction?.invoke() },
+            onGo = { onImeAction?.invoke() },
+            onSearch = { onImeAction?.invoke() },
+            onSend = { onImeAction?.invoke() },
+            onNext = { onImeAction?.invoke() }
+        ),
         singleLine = singleLine,
         maxLines = if (singleLine) 1 else maxLines,
         shape = RoundedCornerShape(16.dp),

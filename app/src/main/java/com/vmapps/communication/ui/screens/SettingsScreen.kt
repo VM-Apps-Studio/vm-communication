@@ -7,16 +7,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.Contrast
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Translate
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -40,16 +40,23 @@ fun SettingsScreen(
     prefs: PreferencesManager,
     authRepo: AuthRepository,
     onOpenTab: (String) -> Unit,
+    onOpenAppearance: () -> Unit,
+    onOpenPrivacy: () -> Unit,
+    onOpenGuide: () -> Unit,
     onEditProfile: () -> Unit,
     onSignedOut: () -> Unit
 ) {
     val isDark by prefs.darkModeFlow.collectAsState(initial = false)
-    val isAmoled by prefs.amoledBlackFlow.collectAsState(initial = false)
-    val accentTheme by prefs.accentThemeFlow.collectAsState(initial = "teal")
     val lang by prefs.languageFlow.collectAsState(initial = "hi")
-    val hideLastSeen by prefs.hideLastSeenFlow.collectAsState(initial = false)
-    val hideReadReceipts by prefs.hideReadReceiptsFlow.collectAsState(initial = false)
+    val accentTheme by prefs.accentThemeFlow.collectAsState(initial = "teal")
     val scope = rememberCoroutineScope()
+
+    val currentUser = authRepo.currentUser
+    var profileName by remember { mutableStateOf(currentUser?.displayName.orEmpty()) }
+    var profileHandle by remember { mutableStateOf("") }
+    var showQrDialog by remember { mutableStateOf(false) }
+    var showLangDialog by remember { mutableStateOf(false) }
+    var showSignOutConfirm by remember { mutableStateOf(false) }
 
     var checkingUpdate by remember { mutableStateOf(false) }
     var updateStatusText by remember { mutableStateOf<String?>(null) }
@@ -58,10 +65,6 @@ fun SettingsScreen(
     val checkingLabel = stringResource(R.string.checking_update)
     val upToDateLabel = stringResource(R.string.up_to_date)
     val updateFailedLabel = stringResource(R.string.update_failed)
-    val currentUser = authRepo.currentUser
-    var profileName by remember { mutableStateOf(currentUser?.displayName.orEmpty()) }
-    var profileHandle by remember { mutableStateOf("") }
-    var showSignOutConfirm by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         authRepo.fetchMyProfile().onSuccess { p ->
@@ -71,6 +74,9 @@ fun SettingsScreen(
             }
         }
     }
+
+    val modeLabel = if (isDark) stringResource(R.string.preview_dark) else stringResource(R.string.preview_light)
+    val langLabel = if (lang == "hi") stringResource(R.string.hindi) else stringResource(R.string.english)
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -99,20 +105,20 @@ fun SettingsScreen(
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Profile Header Card
+            // Compact Profile Hero Card (Real Name + @handle + QR icon + Edit icon)
             SettingsGroupCard {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(54.dp)
+                            .size(52.dp)
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.primaryContainer),
                         contentAlignment = Alignment.Center
@@ -121,7 +127,7 @@ fun SettingsScreen(
                             imageVector = Icons.Default.Person,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(28.dp)
+                            modifier = Modifier.size(26.dp)
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
@@ -138,11 +144,13 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
-                        if (!currentUser?.email.isNullOrBlank()) {
-                            Text(
-                                text = currentUser?.email.orEmpty(),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                    if (profileHandle.isNotBlank()) {
+                        IconButton(onClick = { showQrDialog = true }) {
+                            Icon(
+                                imageVector = Icons.Default.QrCode2,
+                                contentDescription = stringResource(R.string.my_qr),
+                                tint = MaterialTheme.colorScheme.primary
                             )
                         }
                     }
@@ -150,198 +158,101 @@ fun SettingsScreen(
                         Icon(
                             imageVector = Icons.Default.Edit,
                             contentDescription = stringResource(R.string.edit_profile),
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
             }
 
-            // Appearance Section (Dark Mode + AMOLED + 6+1 Dynamic Theme + Live Preview)
-            Column {
-                SettingsSectionHeader(stringResource(R.string.appearance))
-                SettingsGroupCard {
-                    TonalSwitchRow(
-                        icon = Icons.Default.DarkMode,
-                        title = stringResource(R.string.dark_mode),
-                        subtitle = stringResource(R.string.dark_mode_sub),
-                        checked = isDark,
-                        onCheckedChange = { scope.launch { prefs.setDarkMode(it) } }
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-                    )
-                    TonalSwitchRow(
-                        icon = Icons.Default.Contrast,
-                        title = stringResource(R.string.amoled_black),
-                        subtitle = stringResource(R.string.amoled_black_sub),
-                        checked = isAmoled,
-                        onCheckedChange = { enabled ->
+            // Compact Drill-Down Settings Menu (fits cleanly on 1 screen!)
+            SettingsGroupCard {
+                SettingsActionRow(
+                    icon = Icons.Default.Palette,
+                    title = stringResource(R.string.appearance),
+                    subtitle = "$modeLabel • ${accentTheme.replaceFirstChar { it.uppercase() }}",
+                    onClick = onOpenAppearance,
+                    trailing = { Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                )
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                SettingsActionRow(
+                    icon = Icons.Default.Security,
+                    title = stringResource(R.string.privacy),
+                    subtitle = stringResource(R.string.privacy_sub),
+                    onClick = onOpenPrivacy,
+                    trailing = { Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                )
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                SettingsActionRow(
+                    icon = Icons.Default.Translate,
+                    title = stringResource(R.string.language),
+                    subtitle = langLabel,
+                    onClick = { showLangDialog = true },
+                    trailing = { Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                )
+            }
+
+            SettingsGroupCard {
+                SettingsActionRow(
+                    icon = Icons.AutoMirrored.Filled.HelpOutline,
+                    title = stringResource(R.string.help_guide),
+                    subtitle = stringResource(R.string.help_guide_sub),
+                    onClick = onOpenGuide,
+                    trailing = { Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                )
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                SettingsActionRow(
+                    icon = Icons.Default.SystemUpdate,
+                    title = stringResource(R.string.check_update),
+                    subtitle = updateStatusText
+                        ?: stringResource(R.string.version_label, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
+                    onClick = {
+                        if (!checkingUpdate) {
+                            checkingUpdate = true
+                            updateStatusText = checkingLabel
                             scope.launch {
-                                prefs.setAmoledBlack(enabled)
-                                if (enabled && !isDark) prefs.setDarkMode(true)
+                                AppUpdater.fetchLatestRelease()
+                                    .onSuccess { release ->
+                                        val newer = AppUpdater.isNewer(
+                                            BuildConfig.VERSION_NAME,
+                                            BuildConfig.VERSION_CODE,
+                                            release.versionName,
+                                            release.versionCode
+                                        )
+                                        if (newer && !release.apkUrl.isNullOrBlank()) {
+                                            updateStatusText = "v${release.versionName}"
+                                            availableRelease = release
+                                        } else {
+                                            updateStatusText = upToDateLabel
+                                        }
+                                    }
+                                    .onFailure {
+                                        updateStatusText = updateFailedLabel
+                                    }
+                                checkingUpdate = false
                             }
                         }
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            TonalIconBadge(icon = Icons.Default.Palette, sizeDp = 32)
-                            Text(
-                                text = stringResource(R.string.accent_color),
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                        ThemeSwatchGrid(
-                            selectedTheme = accentTheme,
-                            isDark = isDark,
-                            onSelect = { id -> scope.launch { prefs.setAccentTheme(id) } }
-                        )
-                        Text(
-                            text = stringResource(R.string.live_preview),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 4.dp)
-                        )
-                        ThemeLivePreview(
-                            accentTheme = accentTheme,
-                            amoledBlack = isAmoled
-                        )
-                    }
-                }
-            }
-
-            // Language Section (Soft Borderless SegmentedControl - zero purple!)
-            Column {
-                SettingsSectionHeader(stringResource(R.string.language))
-                SettingsGroupCard {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            TonalIconBadge(icon = Icons.Default.Translate, sizeDp = 32)
-                            Text(
-                                text = stringResource(R.string.language),
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                        SegmentedControl(
-                            items = listOf(
-                                "hi" to stringResource(R.string.hindi),
-                                "en" to stringResource(R.string.english)
-                            ),
-                            selectedItem = lang,
-                            onItemSelected = { selected -> scope.launch { prefs.setLanguage(selected) } }
-                        )
-                    }
-                }
-            }
-
-            // Privacy Section
-            Column {
-                SettingsSectionHeader(stringResource(R.string.privacy))
-                SettingsGroupCard {
-                    TonalSwitchRow(
-                        icon = Icons.Default.VisibilityOff,
-                        title = stringResource(R.string.hide_last_seen),
-                        subtitle = stringResource(R.string.hide_last_seen_sub),
-                        checked = hideLastSeen,
-                        onCheckedChange = { scope.launch { prefs.setHideLastSeen(it) } }
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-                    )
-                    TonalSwitchRow(
-                        icon = Icons.Default.DoneAll,
-                        title = stringResource(R.string.hide_read_receipts),
-                        subtitle = stringResource(R.string.hide_read_receipts_sub),
-                        checked = hideReadReceipts,
-                        onCheckedChange = { scope.launch { prefs.setHideReadReceipts(it) } }
-                    )
-                }
-            }
-
-            // Real App & Auto-Updates Section
-            Column {
-                SettingsSectionHeader(stringResource(R.string.about_updates))
-                SettingsGroupCard {
-                    SettingsActionRow(
-                        icon = Icons.Default.SystemUpdate,
-                        title = stringResource(R.string.check_update),
-                        subtitle = updateStatusText
-                            ?: stringResource(R.string.version_label, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
-                        onClick = {
-                            if (!checkingUpdate) {
-                                checkingUpdate = true
-                                updateStatusText = checkingLabel
-                                scope.launch {
-                                    AppUpdater.fetchLatestRelease()
-                                        .onSuccess { release ->
-                                            val newer = AppUpdater.isNewer(
-                                                BuildConfig.VERSION_NAME,
-                                                BuildConfig.VERSION_CODE,
-                                                release.versionName,
-                                                release.versionCode
-                                            )
-                                            if (newer && !release.apkUrl.isNullOrBlank()) {
-                                                updateStatusText = "v${release.versionName}"
-                                                availableRelease = release
-                                            } else {
-                                                updateStatusText = upToDateLabel
-                                            }
-                                        }
-                                        .onFailure {
-                                            updateStatusText = updateFailedLabel
-                                        }
-                                    checkingUpdate = false
-                                }
-                            }
-                        },
-                        trailing = {
-                            if (checkingUpdate) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    strokeWidth = 2.dp
+                    },
+                    trailing = {
+                        if (checkingUpdate) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        } else {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text(
+                                    text = "v${BuildConfig.VERSION_NAME}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
-                            } else {
-                                Surface(
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                    shape = RoundedCornerShape(10.dp)
-                                ) {
-                                    Text(
-                                        text = "v${BuildConfig.VERSION_NAME}",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                    )
-                                }
                             }
                         }
-                    )
-                }
+                    }
+                )
             }
 
-            // Account Sign Out (Quiet tonal destructive row with confirmation dialog)
+            // Quiet Sign Out Row
             SettingsGroupCard {
                 SettingsActionRow(
                     icon = Icons.AutoMirrored.Filled.Logout,
@@ -351,9 +262,38 @@ fun SettingsScreen(
                     onClick = { showSignOutConfirm = true }
                 )
             }
-
-            Spacer(Modifier.height(4.dp))
         }
+    }
+
+    if (showLangDialog) {
+        AlertDialog(
+            onDismissRequest = { showLangDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text(stringResource(R.string.language), style = MaterialTheme.typography.titleMedium) },
+            text = {
+                SegmentedControl(
+                    items = listOf(
+                        "hi" to stringResource(R.string.hindi),
+                        "en" to stringResource(R.string.english)
+                    ),
+                    selectedItem = lang,
+                    onItemSelected = { selected ->
+                        scope.launch { prefs.setLanguage(selected) }
+                        showLangDialog = false
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showLangDialog = false }) {
+                    Text(stringResource(R.string.close))
+                }
+            }
+        )
+    }
+
+    if (showQrDialog && profileHandle.isNotBlank()) {
+        QrCodeDialog(handle = profileHandle, onDismiss = { showQrDialog = false })
     }
 
     if (showSignOutConfirm) {
@@ -370,9 +310,7 @@ fun SettingsScreen(
                 )
             },
             dismissButton = {
-                TextButton(onClick = { showSignOutConfirm = false }) {
-                    Text(stringResource(R.string.cancel))
-                }
+                TextButton(onClick = { showSignOutConfirm = false }) { Text(stringResource(R.string.cancel)) }
             },
             confirmButton = {
                 Button(
@@ -394,9 +332,6 @@ fun SettingsScreen(
     }
 
     if (availableRelease != null) {
-        UpdateDialog(
-            release = availableRelease!!,
-            onDismiss = { availableRelease = null }
-        )
+        UpdateDialog(release = availableRelease!!, onDismiss = { availableRelease = null })
     }
 }

@@ -30,6 +30,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -37,6 +40,7 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.vmapps.communication.R
@@ -64,9 +68,33 @@ fun LoginScreen(
     var bannerMsg by remember(infoBanner) { mutableStateOf(infoBanner) }
     var showResetDialog by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
 
     val enterValidEmail = stringResource(R.string.enter_valid_email)
     val passwordMinLen = stringResource(R.string.password_min_len)
+
+    val triggerSignIn: () -> Unit = {
+        focusManager.clearFocus()
+        val trimmedEmail = email.trim()
+        when {
+            trimmedEmail.isBlank() || !trimmedEmail.contains("@") -> errorMsg = enterValidEmail
+            password.length < 6 -> errorMsg = passwordMinLen
+            !loading -> {
+                loading = true
+                errorMsg = null
+                bannerMsg = null
+                scope.launch {
+                    authRepo.signInEmail(trimmedEmail, password)
+                        .onSuccess {
+                            val profile = authRepo.fetchMyProfile().getOrNull()
+                            onSignedIn(profile == null || profile.handle.isBlank())
+                        }
+                        .onFailure { errorMsg = it.localizedMessage ?: "Sign in failed" }
+                    loading = false
+                }
+            }
+        }
+    }
     val bgColor = MaterialTheme.colorScheme.background
     val heroTint = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
 
@@ -186,6 +214,8 @@ fun LoginScreen(
                         placeholder = stringResource(R.string.email),
                         leadingIcon = Icons.Default.Email,
                         keyboardType = KeyboardType.Email,
+                        imeAction = ImeAction.Next,
+                        onImeAction = { focusManager.moveFocus(FocusDirection.Down) },
                         showClear = true
                     )
                     SoftTextField(
@@ -194,7 +224,9 @@ fun LoginScreen(
                         placeholder = stringResource(R.string.password),
                         leadingIcon = Icons.Default.Lock,
                         isPassword = true,
-                        keyboardType = KeyboardType.Password
+                        keyboardType = KeyboardType.Password,
+                        imeAction = ImeAction.Done,
+                        onImeAction = triggerSignIn
                     )
 
                     Row(
@@ -234,29 +266,7 @@ fun LoginScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Button(
-                            onClick = {
-                                val trimmedEmail = email.trim()
-                                if (trimmedEmail.isBlank() || !trimmedEmail.contains("@")) {
-                                    errorMsg = enterValidEmail
-                                    return@Button
-                                }
-                                if (password.length < 6) {
-                                    errorMsg = passwordMinLen
-                                    return@Button
-                                }
-                                loading = true
-                                errorMsg = null
-                                bannerMsg = null
-                                scope.launch {
-                                    authRepo.signInEmail(trimmedEmail, password)
-                                        .onSuccess {
-                                            val profile = authRepo.fetchMyProfile().getOrNull()
-                                            onSignedIn(profile == null || profile.handle.isBlank())
-                                        }
-                                        .onFailure { errorMsg = it.localizedMessage ?: "Sign in failed" }
-                                    loading = false
-                                }
-                            },
+                            onClick = triggerSignIn,
                             enabled = !loading,
                             shape = CircleShape,
                             contentPadding = PaddingValues(horizontal = 32.dp, vertical = 12.dp),
@@ -487,30 +497,52 @@ private fun HeroPill(icon: ImageVector, label: String) {
     }
 }
 
+private fun resolveWebClientId(activity: Activity, fallback: String): String {
+    val resId = activity.resources.getIdentifier("default_web_client_id", "string", activity.packageName)
+    if (resId != 0) {
+        val fromRes = runCatching { activity.getString(resId) }.getOrNull()
+        if (!fromRes.isNullOrBlank()) return fromRes
+    }
+    return fallback
+}
+
 suspend fun launchGoogleSignIn(
     activity: Activity,
     authRepo: AuthRepository,
     webClientId: String
 ): Result<Unit> = runCatching {
+    val effectiveClientId = resolveWebClientId(activity, webClientId)
     val cm = CredentialManager.create(activity)
-    val primaryOption = GetSignInWithGoogleOption.Builder(webClientId).build()
+    val primaryOption = GetSignInWithGoogleOption.Builder(effectiveClientId).build()
     val primaryReq = GetCredentialRequest.Builder()
         .addCredentialOption(primaryOption)
         .build()
 
-    val resp = try {
-        cm.getCredential(activity, primaryReq)
-    } catch (e: NoCredentialException) {
-        val fallbackOption = GetGoogleIdOption.Builder()
-            .setFilterByAuthorizedAccounts(false)
-            .setAutoSelectEnabled(false)
-            .setServerClientId(webClientId)
-            .build()
-        val fallbackReq = GetCredentialRequest.Builder()
-            .addCredentialOption(fallbackOption)
-            .build()
-        cm.getCredential(activity, fallbackReq)
+    val cmResult = runCatching {
+        val resp = try {
+            cm.getCredential(activity, primaryReq)
+        } catch (e: NoCredentialException) {
+            val fallbackOption = GetGoogleIdOption.Builder()
+                .setFilterByAuthorizedAccounts(false)
+                .setAutoSelectEnabled(false)
+                .setServerClientId(effectiveClientId)
+                .build()
+            val fallbackReq = GetCredentialRequest.Builder()
+                .addCredentialOption(fallbackOption)
+                .build()
+            cm.getCredential(activity, fallbackReq)
+        }
+        GoogleIdTokenCredential.createFrom(resp.credential.data).idToken
     }
-    val googleCred = GoogleIdTokenCredential.createFrom(resp.credential.data)
-    authRepo.signInWithGoogle(googleCred.idToken).getOrThrow()
+
+    if (cmResult.isSuccess) {
+        authRepo.signInWithGoogle(cmResult.getOrThrow()).getOrThrow()
+    } else {
+        val err = cmResult.exceptionOrNull()
+        if (err is GetCredentialCancellationException) {
+            throw err
+        }
+        // Fallback to Firebase OAuthProvider("google.com") which bypasses Credential Manager [16] errors
+        authRepo.signInWithGoogleOAuth(activity).getOrThrow()
+    }
 }
