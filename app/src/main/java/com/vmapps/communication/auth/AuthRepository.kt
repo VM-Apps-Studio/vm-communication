@@ -88,5 +88,57 @@ class AuthRepository(
         }
     }
 
+
+    suspend fun isHandleAvailable(handleRaw: String): Result<Boolean> = runCatching {
+        val handle = handleRaw.trim().lowercase().replace(Regex("[^a-z0-9._]"), "")
+        if (handle.length < 3) return@runCatching false
+        val snap = db.collection("handles").document(handle).get().await()
+        !snap.exists()
+    }
+
+    suspend fun updateProfileWithHandle(name: String, handleRaw: String, about: String): Result<String> = runCatching {
+        val user = auth.currentUser ?: error("Not signed in")
+        val uid = user.uid
+        val cleanName = name.trim()
+        val newHandle = handleRaw.trim().lowercase().replace(Regex("[^a-z0-9._]"), "")
+        require(cleanName.isNotBlank()) { "Name is required" }
+        require(newHandle.length >= 3) { "Handle must be at least 3 characters" }
+
+        db.runTransaction { tx ->
+            val userRef = db.collection("users").document(uid)
+            val userSnap = tx.get(userRef)
+            val oldHandle = userSnap.getString("handle").orEmpty().trim().lowercase()
+
+            if (newHandle != oldHandle) {
+                val newRef = db.collection("handles").document(newHandle)
+                val existing = tx.get(newRef)
+                if (existing.exists() && existing.getString("uid") != uid) {
+                    error("HANDLE_TAKEN")
+                }
+                tx.set(newRef, mapOf("uid" to uid))
+                if (oldHandle.isNotBlank()) {
+                    tx.delete(db.collection("handles").document(oldHandle))
+                }
+            }
+
+            tx.set(
+                userRef,
+                mapOf(
+                    "uid" to uid,
+                    "handle" to newHandle,
+                    "name" to cleanName,
+                    "about" to about.trim()
+                ),
+                SetOptions.merge()
+            )
+        }.await()
+
+        runCatching {
+            val req = UserProfileChangeRequest.Builder().setDisplayName(cleanName).build()
+            user.updateProfile(req).await()
+        }
+        newHandle
+    }
+
     fun signOut() = auth.signOut()
 }

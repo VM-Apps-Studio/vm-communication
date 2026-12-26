@@ -167,4 +167,12 @@
     <string name="guide_step5_desc">Open Settings → Appearance for Light, Dark, AMOLED, and 6+1 accent themes. App updates check automatically on startup and inside Settings.</string>
     <string name="close">Close</string>
     <string name="open_chat">Open Chat</string>
+    <string name="account_email_readonly">Account Email (read-only)</string>
+    <string name="email_already_exists">This email is already registered. Please sign in instead.</string>
+    <string name="handle_already_exists">This @handle is already taken. Please try another.</string>
+    <string name="whats_new">What\'s new</string>
+    <string name="download_mb_progress">%1$d%%  •  %2$s / %3$s</string>
+    <string name="download_mb_only">%1$s downloaded</string>
+    <string name="download_cancelled">Download cancelled</string>
+    <string name="preparing_download">Preparing download…</string>
 </resources>

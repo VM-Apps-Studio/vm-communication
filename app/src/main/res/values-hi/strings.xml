@@ -167,4 +167,12 @@
     <string name="guide_step5_desc">Settings → दिखावट में लाइट, डार्क, AMOLED और 6+1 थीम चुनें। ऐप खुलते ही नया अपडेट अपने-आप चेक होकर सामने दिखता है।</string>
     <string name="close">बंद करें</string>
     <string name="open_chat">चैट खोलें</string>
+    <string name="account_email_readonly">अकाउंट ईमेल (केवल देखने के लिए)</string>
+    <string name="email_already_exists">यह ईमेल पहले से रजिस्टर्ड है। कृपया सीधे साइन इन करें।</string>
+    <string name="handle_already_exists">यह @handle पहले से लिया जा चुका है। कृपया दूसरा चुनें।</string>
+    <string name="whats_new">इस अपडेट में क्या नया है</string>
+    <string name="download_mb_progress">%1$d%%  •  %2$s / %3$s</string>
+    <string name="download_mb_only">%1$s डाउनलोड हो गया</string>
+    <string name="download_cancelled">डाउनलोड रद्द किया गया</string>
+    <string name="preparing_download">डाउनलोड शुरू हो रहा है…</string>
 </resources>

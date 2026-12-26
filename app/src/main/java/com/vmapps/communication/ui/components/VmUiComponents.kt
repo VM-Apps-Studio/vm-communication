@@ -32,6 +32,7 @@ import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.PeopleOutline
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.*
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,8 +55,12 @@ import com.vmapps.communication.R
 import com.vmapps.communication.ui.theme.VmAccentOptions
 import com.vmapps.communication.ui.theme.buildVmColorScheme
 import com.vmapps.communication.update.AppUpdater
+import com.vmapps.communication.update.DownloadProgress
 import com.vmapps.communication.update.ReleaseInfo
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import java.util.Locale
 import java.io.File
 
 @Composable
@@ -750,6 +755,11 @@ fun VmBottomBar(
     }
 }
 
+private fun formatMb(bytes: Long): String {
+    val mb = bytes / (1024.0 * 1024.0)
+    return String.format(Locale.US, "%.1f MB", mb)
+}
+
 @Composable
 fun UpdateDialog(
     release: ReleaseInfo,
@@ -759,70 +769,144 @@ fun UpdateDialog(
     val scope = rememberCoroutineScope()
     var cachedFile by remember(release) { mutableStateOf<File?>(AppUpdater.getValidCachedApk(context, release)) }
     var downloading by remember { mutableStateOf(false) }
-    var progress by remember { mutableIntStateOf(if (cachedFile != null) 100 else 0) }
+    var downloadJob by remember { mutableStateOf<Job?>(null) }
+    var dlProgress by remember {
+        mutableStateOf(
+            if (cachedFile != null) DownloadProgress(100, cachedFile!!.length(), cachedFile!!.length())
+            else DownloadProgress(0, 0L, -1L)
+        )
+    }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var waitingPermission by remember { mutableStateOf(false) }
+    val cancelledLabel = stringResource(R.string.download_cancelled)
 
     Dialog(onDismissRequest = { if (!downloading) onDismiss() }) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface
+            shape = RoundedCornerShape(26.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(22.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                // Modern Header: Download icon badge + Bold title + clean version pill
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    TonalIconBadge(icon = Icons.Default.SystemUpdate, sizeDp = 42)
-                    Column {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.SystemUpdate,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
                         Text(
                             text = stringResource(R.string.update_available),
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                        Text(
-                            text = "${stringResource(R.string.current_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)} → v${release.versionName}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                            shape = CircleShape
+                        ) {
+                            Text(
+                                text = "v${BuildConfig.VERSION_NAME}  →  v${release.versionName}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                            )
+                        }
                     }
                 }
 
+                // Dynamic release notes from versions.json (never hardcoded)
                 if (release.notes.isNotBlank()) {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainer,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = release.notes.take(400),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(12.dp)
-                        )
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.whats_new),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = release.notes.take(400),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
 
+                // Live download bar + % + MB / Total MB
                 if (downloading) {
-                    LinearProgressIndicator(
-                        progress = { progress / 100f },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(CircleShape),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
-                    )
-                    Text(
-                        text = stringResource(R.string.downloading_update, progress),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        LinearProgressIndicator(
+                            progress = {
+                                if (dlProgress.totalBytes > 0) (dlProgress.percent / 100f).coerceIn(0f, 1f)
+                                else 0.35f
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(7.dp)
+                                .clip(CircleShape),
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = when {
+                                    dlProgress.downloadedBytes <= 0L -> stringResource(R.string.preparing_download)
+                                    dlProgress.totalBytes > 0L -> stringResource(
+                                        R.string.download_mb_progress,
+                                        dlProgress.percent,
+                                        formatMb(dlProgress.downloadedBytes),
+                                        formatMb(dlProgress.totalBytes)
+                                    )
+                                    else -> stringResource(
+                                        R.string.download_mb_only,
+                                        formatMb(dlProgress.downloadedBytes)
+                                    )
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
 
                 if (waitingPermission) {
@@ -841,19 +925,34 @@ fun UpdateDialog(
                     )
                 }
 
+                // Balanced modern pill actions (Cancel / Later + Update / Install)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     FilledTonalButton(
-                        onClick = onDismiss,
-                        enabled = !downloading,
+                        onClick = {
+                            if (downloading) {
+                                downloadJob?.cancel()
+                                downloadJob = null
+                                downloading = false
+                                errorMsg = cancelledLabel
+                            } else {
+                                onDismiss()
+                            }
+                        },
                         shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                         modifier = Modifier
                             .weight(1f)
                             .height(46.dp)
                     ) {
-                        Text(stringResource(R.string.later))
+                        Text(
+                            text = if (downloading) stringResource(R.string.cancel) else stringResource(R.string.later),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     Button(
                         onClick = {
@@ -869,12 +968,14 @@ fun UpdateDialog(
                             } else {
                                 downloading = true
                                 errorMsg = null
-                                scope.launch {
-                                    AppUpdater.downloadApkAtomic(context, release) { pct ->
-                                        progress = pct
+                                dlProgress = DownloadProgress(0, 0L, -1L)
+                                downloadJob = scope.launch {
+                                    AppUpdater.downloadApkAtomic(context, release) { prog ->
+                                        dlProgress = prog
                                     }.onSuccess { file ->
                                         cachedFile = file
                                         downloading = false
+                                        downloadJob = null
                                         if (AppUpdater.canRequestPackageInstalls(context)) {
                                             AppUpdater.installApk(context, file)
                                             onDismiss()
@@ -884,15 +985,19 @@ fun UpdateDialog(
                                         }
                                     }.onFailure { err ->
                                         downloading = false
-                                        errorMsg = err.localizedMessage ?: "Download failed"
+                                        downloadJob = null
+                                        if (err !is CancellationException) {
+                                            errorMsg = err.localizedMessage ?: "Download failed"
+                                        }
                                     }
                                 }
                             }
                         },
                         enabled = !downloading && (cachedFile != null || !release.apkUrl.isNullOrBlank()),
                         shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
                         modifier = Modifier
-                            .weight(1.3f)
+                            .weight(1.25f)
                             .height(46.dp)
                     ) {
                         Text(
@@ -901,7 +1006,9 @@ fun UpdateDialog(
                                 cachedFile != null -> stringResource(R.string.install_now)
                                 else -> stringResource(R.string.download_update)
                             },
+                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
+                            softWrap = false,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -911,85 +1018,39 @@ fun UpdateDialog(
     }
 }
 
-
-@Composable
-fun CompactFilterChipRow(
-    items: List<Pair<String, String>>,
-    selectedKey: String,
-    onSelect: (String) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        items.forEach { (key, label) ->
-            val selected = key == selectedKey
-            val bg by animateColorAsState(
-                targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer
-                else MaterialTheme.colorScheme.surfaceContainer,
-                label = "chip_bg"
-            )
-            val fg by animateColorAsState(
-                targetValue = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-                else MaterialTheme.colorScheme.onSurfaceVariant,
-                label = "chip_fg"
-            )
-            Box(
-                modifier = Modifier
-                    .height(32.dp)
-                    .clip(CircleShape)
-                    .background(bg)
-                    .clickable { onSelect(key) }
-                    .padding(horizontal = 14.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = fg,
-                    maxLines = 1
-                )
-            }
-        }
-    }
-}
-
-
 @Composable
 fun LanguageTogglePill(
     selectedLang: String,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        modifier = modifier,
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.85f),
-        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-    ) {
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
         Row(
-            modifier = Modifier.padding(3.dp),
+            modifier = modifier
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.9f))
+                .border(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f), CircleShape)
+                .padding(3.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             listOf("en" to "EN", "hi" to "HI").forEach { (code, label) ->
                 val selected = selectedLang == code
-                Surface(
-                    onClick = { if (!selected) onSelect(code) },
-                    shape = CircleShape,
-                    color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                        .clickable { if (!selected) onSelect(code) }
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                    contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = label,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }

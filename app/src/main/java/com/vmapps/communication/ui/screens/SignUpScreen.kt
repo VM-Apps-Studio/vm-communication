@@ -41,6 +41,8 @@ fun SignUpScreen(
     val enterName = stringResource(R.string.enter_full_name)
     val handleMin = stringResource(R.string.handle_min_len)
     val enterEmail = stringResource(R.string.enter_valid_email)
+    val emailAlreadyExists = stringResource(R.string.email_already_exists)
+    val handleAlreadyExists = stringResource(R.string.handle_already_exists)
     val passMin = stringResource(R.string.password_min_len)
 
     Scaffold(
@@ -152,20 +154,37 @@ fun SignUpScreen(
                             loading = true
                             errorMsg = null
                             scope.launch {
+                                val available = authRepo.isHandleAvailable(cleanHandle).getOrElse { true }
+                                if (!available) {
+                                    errorMsg = handleAlreadyExists
+                                    loading = false
+                                    return@launch
+                                }
                                 authRepo.signUpEmail(cleanEmail, password)
                                     .onSuccess {
                                         authRepo.claimHandleAndSaveProfile(cleanName, cleanHandle, "")
                                             .onSuccess {
-                                                // Sign out so user signs in cleanly on LoginScreen as requested
                                                 authRepo.signOut()
                                                 onAccountCreated(cleanEmail)
                                             }
                                             .onFailure { err ->
                                                 authRepo.signOut()
-                                                errorMsg = err.localizedMessage ?: "Could not save profile"
+                                                val m = err.localizedMessage.orEmpty().lowercase()
+                                                errorMsg = if ("already taken" in m || "handle_taken" in m) {
+                                                    handleAlreadyExists
+                                                } else {
+                                                    err.localizedMessage ?: "Could not save profile"
+                                                }
                                             }
                                     }
-                                    .onFailure { errorMsg = it.localizedMessage ?: "Account creation failed" }
+                                    .onFailure { err ->
+                                        val m = err.localizedMessage.orEmpty().lowercase()
+                                        errorMsg = if ("already in use" in m || "already exists" in m || "collision" in m) {
+                                            emailAlreadyExists
+                                        } else {
+                                            err.localizedMessage ?: "Account creation failed"
+                                        }
+                                    }
                                 loading = false
                             }
                         },

@@ -34,6 +34,8 @@ import com.vmapps.communication.update.AppUpdater
 import com.vmapps.communication.update.ReleaseInfo
 import kotlinx.coroutines.launch
 
+private enum class UpdateStatusState { IDLE, CHECKING, UP_TO_DATE, AVAILABLE, FAILED }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
@@ -58,12 +60,9 @@ fun SettingsScreen(
     var showSignOutConfirm by remember { mutableStateOf(false) }
 
     var checkingUpdate by remember { mutableStateOf(false) }
-    var updateStatusText by remember { mutableStateOf<String?>(null) }
+    var updateState by remember { mutableStateOf(UpdateStatusState.IDLE) }
     var availableRelease by remember { mutableStateOf<ReleaseInfo?>(null) }
 
-    val checkingLabel = stringResource(R.string.checking_update)
-    val upToDateLabel = stringResource(R.string.up_to_date)
-    val updateFailedLabel = stringResource(R.string.update_failed)
 
     LaunchedEffect(Unit) {
         authRepo.fetchMyProfile().onSuccess { p ->
@@ -210,12 +209,17 @@ fun SettingsScreen(
                 SettingsActionRow(
                     icon = Icons.Default.SystemUpdate,
                     title = stringResource(R.string.check_update),
-                    subtitle = updateStatusText
-                        ?: stringResource(R.string.version_label, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
+                    subtitle = when (updateState) {
+                        UpdateStatusState.IDLE -> stringResource(R.string.version_label, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
+                        UpdateStatusState.CHECKING -> stringResource(R.string.checking_update)
+                        UpdateStatusState.UP_TO_DATE -> stringResource(R.string.up_to_date)
+                        UpdateStatusState.AVAILABLE -> availableRelease?.let { "v${it.versionName}" } ?: stringResource(R.string.update_available)
+                        UpdateStatusState.FAILED -> stringResource(R.string.update_failed)
+                    },
                     onClick = {
                         if (!checkingUpdate) {
                             checkingUpdate = true
-                            updateStatusText = checkingLabel
+                            updateState = UpdateStatusState.CHECKING
                             scope.launch {
                                 AppUpdater.fetchLatestRelease()
                                     .onSuccess { release ->
@@ -226,14 +230,14 @@ fun SettingsScreen(
                                             release.versionCode
                                         )
                                         if (newer && !release.apkUrl.isNullOrBlank()) {
-                                            updateStatusText = "v${release.versionName}"
+                                            updateState = UpdateStatusState.AVAILABLE
                                             availableRelease = release
                                         } else {
-                                            updateStatusText = upToDateLabel
+                                            updateState = UpdateStatusState.UP_TO_DATE
                                         }
                                     }
                                     .onFailure {
-                                        updateStatusText = updateFailedLabel
+                                        updateState = UpdateStatusState.FAILED
                                     }
                                 checkingUpdate = false
                             }

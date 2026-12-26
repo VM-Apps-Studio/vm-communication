@@ -7,13 +7,21 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.coroutineContext
 import com.vmapps.communication.BuildConfig
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+
+data class DownloadProgress(
+    val percent: Int,
+    val downloadedBytes: Long,
+    val totalBytes: Long
+)
 
 data class ReleaseInfo(
     val versionName: String,
@@ -140,11 +148,11 @@ object AppUpdater {
     suspend fun downloadApkAtomic(
         context: Context,
         release: ReleaseInfo,
-        onProgress: (Int) -> Unit
+        onProgress: (DownloadProgress) -> Unit
     ): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
             getValidCachedApk(context, release)?.let {
-                onProgress(100)
+                onProgress(DownloadProgress(100, it.length(), it.length()))
                 return@runCatching it
             }
             val urlStr = release.apkUrl ?: error("No APK URL available")
@@ -159,21 +167,30 @@ object AppUpdater {
             }
             val total = conn.contentLengthLong
             var downloaded = 0L
+            onProgress(DownloadProgress(0, 0L, total))
 
-            conn.inputStream.use { input ->
-                FileOutputStream(partFile).use { output ->
-                    val buf = ByteArray(16 * 1024)
-                    while (true) {
-                        val read = input.read(buf)
-                        if (read <= 0) break
-                        output.write(buf, 0, read)
-                        downloaded += read
-                        if (total > 0) {
-                            onProgress(((downloaded * 100L) / total).toInt().coerceIn(0, 99))
+            try {
+                conn.inputStream.use { input ->
+                    FileOutputStream(partFile).use { output ->
+                        val buf = ByteArray(16 * 1024)
+                        while (true) {
+                            coroutineContext.ensureActive()
+                            val read = input.read(buf)
+                            if (read <= 0) break
+                            output.write(buf, 0, read)
+                            downloaded += read
+                            val pct = if (total > 0) ((downloaded * 100L) / total).toInt().coerceIn(0, 99) else 0
+                            onProgress(DownloadProgress(pct, downloaded, total))
                         }
+                        output.flush()
                     }
-                    output.flush()
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                if (partFile.exists()) partFile.delete()
+                conn.disconnect()
+                throw e
+            } finally {
+                conn.disconnect()
             }
 
             if (finalFile.exists()) finalFile.delete()
@@ -187,7 +204,7 @@ object AppUpdater {
                 finalFile.delete()
                 error("Downloaded APK failed verification")
             }
-            onProgress(100)
+            onProgress(DownloadProgress(100, finalFile.length(), finalFile.length()))
             finalFile
         }
     }
