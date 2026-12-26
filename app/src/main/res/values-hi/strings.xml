@@ -175,4 +175,7 @@
     <string name="download_mb_only">%1$s डाउनलोड हो गया</string>
     <string name="download_cancelled">डाउनलोड रद्द किया गया</string>
     <string name="preparing_download">डाउनलोड शुरू हो रहा है…</string>
+    <string name="update_short">अपडेट</string>
+    <string name="install_short">इंस्टॉल</string>
+    <string name="downloading_pct">डाउनलोड… %1$d%%</string>
 </resources>

@@ -175,4 +175,7 @@
     <string name="download_mb_only">%1$s downloaded</string>
     <string name="download_cancelled">Download cancelled</string>
     <string name="preparing_download">Preparing download…</string>
+    <string name="update_short">Update</string>
+    <string name="install_short">Install</string>
+    <string name="downloading_pct">Downloading… %1$d%%</string>
 </resources>

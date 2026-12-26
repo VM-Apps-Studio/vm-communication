@@ -780,22 +780,24 @@ fun UpdateDialog(
     var waitingPermission by remember { mutableStateOf(false) }
     val cancelledLabel = stringResource(R.string.download_cancelled)
 
+    val buildSuffix = if (release.versionCode > 0) "  ·  Build ${release.versionCode}" else ""
+
     Dialog(onDismissRequest = { if (!downloading) onDismiss() }) {
         Surface(
             shape = RoundedCornerShape(26.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(22.dp),
+                    .padding(horizontal = 22.dp, vertical = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Modern Header: Download icon badge + Bold title + clean version pill
+                // Hybrid Header: 48dp rounded-square icon + bold title + arrow version pill
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Box(
                         modifier = Modifier
@@ -808,12 +810,12 @@ fun UpdateDialog(
                             imageVector = Icons.Default.SystemUpdate,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(26.dp)
+                            modifier = Modifier.size(24.dp)
                         )
                     }
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
                             text = stringResource(R.string.update_available),
@@ -824,89 +826,29 @@ fun UpdateDialog(
                             overflow = TextOverflow.Ellipsis
                         )
                         Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
                             shape = CircleShape
                         ) {
                             Text(
-                                text = "v${BuildConfig.VERSION_NAME}  →  v${release.versionName}",
+                                text = "v${BuildConfig.VERSION_NAME} → v${release.versionName}$buildSuffix",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
                             )
                         }
                     }
                 }
 
-                // Dynamic release notes from versions.json (never hardcoded)
+                // Clean dynamic release notes (no heavy nested box)
                 if (release.notes.isNotBlank()) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.whats_new),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = release.notes.take(400),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-
-                // Live download bar + % + MB / Total MB
-                if (downloading) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        LinearProgressIndicator(
-                            progress = {
-                                if (dlProgress.totalBytes > 0) (dlProgress.percent / 100f).coerceIn(0f, 1f)
-                                else 0.35f
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(7.dp)
-                                .clip(CircleShape),
-                            color = MaterialTheme.colorScheme.primary,
-                            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = when {
-                                    dlProgress.downloadedBytes <= 0L -> stringResource(R.string.preparing_download)
-                                    dlProgress.totalBytes > 0L -> stringResource(
-                                        R.string.download_mb_progress,
-                                        dlProgress.percent,
-                                        formatMb(dlProgress.downloadedBytes),
-                                        formatMb(dlProgress.totalBytes)
-                                    )
-                                    else -> stringResource(
-                                        R.string.download_mb_only,
-                                        formatMb(dlProgress.downloadedBytes)
-                                    )
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
+                    Text(
+                        text = release.notes.take(400),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
 
                 if (waitingPermission) {
@@ -925,92 +867,179 @@ fun UpdateDialog(
                     )
                 }
 
-                // Balanced modern pill actions (Cancel / Later + Update / Install)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    FilledTonalButton(
-                        onClick = {
-                            if (downloading) {
-                                downloadJob?.cancel()
-                                downloadJob = null
-                                downloading = false
-                                errorMsg = cancelledLabel
-                            } else {
-                                onDismiss()
-                            }
-                        },
-                        shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(46.dp)
-                    ) {
-                        Text(
-                            text = if (downloading) stringResource(R.string.cancel) else stringResource(R.string.later),
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Button(
-                        onClick = {
-                            val ready = cachedFile
-                            if (ready != null) {
-                                if (AppUpdater.canRequestPackageInstalls(context)) {
-                                    AppUpdater.installApk(context, ready)
-                                    onDismiss()
+                if (downloading) {
+                    // Split live progress header + glowing dot progress bar (hybrid dark-style visual)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (dlProgress.downloadedBytes <= 0L) {
+                                    stringResource(R.string.preparing_download)
                                 } else {
-                                    waitingPermission = true
-                                    AppUpdater.openInstallPermissionSettings(context, ready)
+                                    stringResource(R.string.downloading_pct, dlProgress.percent)
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1
+                            )
+                            if (dlProgress.downloadedBytes > 0L) {
+                                val sizeText = if (dlProgress.totalBytes > 0L) {
+                                    val dlMb = String.format(Locale.US, "%.1f", dlProgress.downloadedBytes / (1024.0 * 1024.0))
+                                    "$dlMb / ${formatMb(dlProgress.totalBytes)}"
+                                } else {
+                                    formatMb(dlProgress.downloadedBytes)
                                 }
-                            } else {
-                                downloading = true
-                                errorMsg = null
-                                dlProgress = DownloadProgress(0, 0L, -1L)
-                                downloadJob = scope.launch {
-                                    AppUpdater.downloadApkAtomic(context, release) { prog ->
-                                        dlProgress = prog
-                                    }.onSuccess { file ->
-                                        cachedFile = file
-                                        downloading = false
-                                        downloadJob = null
-                                        if (AppUpdater.canRequestPackageInstalls(context)) {
-                                            AppUpdater.installApk(context, file)
-                                            onDismiss()
-                                        } else {
-                                            waitingPermission = true
-                                            AppUpdater.openInstallPermissionSettings(context, file)
-                                        }
-                                    }.onFailure { err ->
-                                        downloading = false
-                                        downloadJob = null
-                                        if (err !is CancellationException) {
-                                            errorMsg = err.localizedMessage ?: "Download failed"
+                                Text(
+                                    text = sizeText,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+
+                        val fraction = if (dlProgress.totalBytes > 0L) {
+                            (dlProgress.percent / 100f).coerceIn(0.02f, 1f)
+                        } else {
+                            0.18f
+                        }
+                        BoxWithConstraints(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(12.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            val trackW = maxWidth
+                            val dotSize = 9.dp
+                            val fillW = (trackW * fraction).coerceAtLeast(dotSize)
+                            // Track
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(3.5.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                            )
+                            // Active filled bar
+                            Box(
+                                modifier = Modifier
+                                    .width(fillW)
+                                    .height(3.5.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary)
+                            )
+                            // Leading circular thumb dot
+                            Box(
+                                modifier = Modifier
+                                    .offset(x = (fillW - dotSize).coerceAtLeast(0.dp))
+                                    .size(dotSize)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary)
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    downloadJob?.cancel()
+                                    downloadJob = null
+                                    downloading = false
+                                    errorMsg = cancelledLabel
+                                },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+                                modifier = Modifier.height(32.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.cancel),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    // Clean right-aligned hierarchy: quiet Later text + compact Update / Install pill
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(
+                            onClick = onDismiss,
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                            modifier = Modifier.height(42.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.later),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                        Button(
+                            onClick = {
+                                val ready = cachedFile
+                                if (ready != null) {
+                                    if (AppUpdater.canRequestPackageInstalls(context)) {
+                                        AppUpdater.installApk(context, ready)
+                                        onDismiss()
+                                    } else {
+                                        waitingPermission = true
+                                        AppUpdater.openInstallPermissionSettings(context, ready)
+                                    }
+                                } else {
+                                    downloading = true
+                                    errorMsg = null
+                                    dlProgress = DownloadProgress(0, 0L, -1L)
+                                    downloadJob = scope.launch {
+                                        AppUpdater.downloadApkAtomic(context, release) { prog ->
+                                            dlProgress = prog
+                                        }.onSuccess { file ->
+                                            cachedFile = file
+                                            downloading = false
+                                            downloadJob = null
+                                            if (AppUpdater.canRequestPackageInstalls(context)) {
+                                                AppUpdater.installApk(context, file)
+                                                onDismiss()
+                                            } else {
+                                                waitingPermission = true
+                                                AppUpdater.openInstallPermissionSettings(context, file)
+                                            }
+                                        }.onFailure { err ->
+                                            downloading = false
+                                            downloadJob = null
+                                            if (err !is CancellationException) {
+                                                errorMsg = err.localizedMessage ?: "Download failed"
+                                            }
                                         }
                                     }
                                 }
-                            }
-                        },
-                        enabled = !downloading && (cachedFile != null || !release.apkUrl.isNullOrBlank()),
-                        shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
-                        modifier = Modifier
-                            .weight(1.25f)
-                            .height(46.dp)
-                    ) {
-                        Text(
-                            text = when {
-                                waitingPermission -> stringResource(R.string.grant_install_perm)
-                                cachedFile != null -> stringResource(R.string.install_now)
-                                else -> stringResource(R.string.download_update)
                             },
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                            enabled = cachedFile != null || !release.apkUrl.isNullOrBlank(),
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 0.dp),
+                            modifier = Modifier.height(42.dp)
+                        ) {
+                            Text(
+                                text = when {
+                                    waitingPermission -> stringResource(R.string.grant_install_perm)
+                                    cachedFile != null -> stringResource(R.string.install_short)
+                                    else -> stringResource(R.string.update_short)
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
             }

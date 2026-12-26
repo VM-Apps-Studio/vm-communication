@@ -210,10 +210,10 @@ fun SettingsScreen(
                     icon = Icons.Default.SystemUpdate,
                     title = stringResource(R.string.check_update),
                     subtitle = when (updateState) {
-                        UpdateStatusState.IDLE -> stringResource(R.string.version_label, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
+                        UpdateStatusState.IDLE -> "v${BuildConfig.VERSION_NAME}  ·  Build ${BuildConfig.VERSION_CODE}"
                         UpdateStatusState.CHECKING -> stringResource(R.string.checking_update)
-                        UpdateStatusState.UP_TO_DATE -> stringResource(R.string.up_to_date)
-                        UpdateStatusState.AVAILABLE -> availableRelease?.let { "v${it.versionName}" } ?: stringResource(R.string.update_available)
+                        UpdateStatusState.UP_TO_DATE -> "${stringResource(R.string.up_to_date)}  ·  v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})"
+                        UpdateStatusState.AVAILABLE -> stringResource(R.string.update_available)
                         UpdateStatusState.FAILED -> stringResource(R.string.update_failed)
                     },
                     onClick = {
@@ -244,20 +244,28 @@ fun SettingsScreen(
                         }
                     },
                     trailing = {
-                        if (checkingUpdate) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                        } else {
-                            Surface(
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
-                                Text(
-                                    text = "v${BuildConfig.VERSION_NAME}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                )
+                        when {
+                            checkingUpdate -> CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                            updateState == UpdateStatusState.AVAILABLE && availableRelease != null -> {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    shape = CircleShape
+                                ) {
+                                    Text(
+                                        text = "v${availableRelease!!.versionName}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
                             }
+                            else -> Icon(
+                                Icons.Default.ChevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 )
