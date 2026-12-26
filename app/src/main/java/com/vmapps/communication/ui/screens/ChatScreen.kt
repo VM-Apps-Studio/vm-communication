@@ -33,7 +33,8 @@ fun ChatScreen(
     chatId: String,
     currentUid: String,
     chatRepo: ChatRepository,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onStartCall: (isVideo: Boolean) -> Unit = {}
 ) {
     val messages by chatRepo.observeMessages(chatId).collectAsState(initial = emptyList())
     var input by remember { mutableStateOf("") }
@@ -58,10 +59,10 @@ fun ChatScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = {}) {
+                    IconButton(onClick = { onStartCall(false) }) {
                         Icon(Icons.Default.Call, contentDescription = stringResource(R.string.audio_call))
                     }
-                    IconButton(onClick = {}) {
+                    IconButton(onClick = { onStartCall(true) }) {
                         Icon(Icons.Default.Videocam, contentDescription = stringResource(R.string.video_call))
                     }
                 },

@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
@@ -67,6 +68,8 @@ fun ContactsScreen(
 
     val requests by contactsRepo.observeIncomingRequests().collectAsState(initial = emptyList())
     val contacts by contactsRepo.observeMyContacts().collectAsState(initial = emptyList())
+    val blockedUsers by contactsRepo.observeBlockedUsers().collectAsState(initial = emptyList())
+    var blockTarget by remember { mutableStateOf<ContactEntry?>(null) }
 
     val notFoundText = stringResource(R.string.user_not_found)
     val selfText = stringResource(R.string.cannot_add_self)
@@ -312,12 +315,88 @@ fun ContactsScreen(
                                     if (entry.handle.isNotBlank()) Text("@${entry.handle}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 Icon(Icons.Default.ChatBubbleOutline, contentDescription = stringResource(R.string.open_chat), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                IconButton(
+                                    onClick = { blockTarget = entry },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.Block,
+                                        contentDescription = stringResource(R.string.block),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (blockedUsers.isNotEmpty()) {
+                item {
+                    Text(
+                        text = stringResource(R.string.blocked_users),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
+                item {
+                    SettingsGroupCard {
+                        blockedUsers.forEachIndexed { idx, entry ->
+                            if (idx > 0) HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(entry.name.ifBlank { "@${entry.handle}" }, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                    if (entry.handle.isNotBlank()) Text("@${entry.handle}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                TextButton(onClick = { scope.launch { contactsRepo.unblockUser(entry.otherUid) } }) {
+                                    Text(stringResource(R.string.unblock))
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    if (blockTarget != null) {
+        val target = blockTarget!!
+        AlertDialog(
+            onDismissRequest = { blockTarget = null },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text(stringResource(R.string.block_confirm_title), style = MaterialTheme.typography.titleMedium) },
+            text = {
+                Text(
+                    text = stringResource(R.string.block_confirm_msg, target.name.ifBlank { "@${target.handle}" }),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = { blockTarget = null }) { Text(stringResource(R.string.cancel)) }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        scope.launch { contactsRepo.blockUser(target) }
+                        blockTarget = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text(stringResource(R.string.block))
+                }
+            }
+        )
     }
 
     if (showQrDialog && myHandle.isNotBlank()) {

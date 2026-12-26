@@ -1,138 +1,408 @@
 package com.vmapps.communication.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CallEnd
+import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import com.vmapps.communication.R
+import com.vmapps.communication.call.CallSignalingRepository
+import com.vmapps.communication.call.CallState
+import com.vmapps.communication.call.IceCandidatePayload
+import com.vmapps.communication.call.WebRtcManager
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.webrtc.PeerConnection
+import org.webrtc.RendererCommon
+import org.webrtc.SurfaceViewRenderer
 
 @Composable
 fun AudioCallScreen(
+    chatId: String,
+    callerUid: String,
+    callerName: String,
     peerName: String,
-    onEndCall: () -> Unit
+    isVideo: Boolean,
+    signalingRepo: CallSignalingRepository,
+    onEndCall: () -> Unit,
+    incomingCallId: String = "",
+    peerUid: String = ""
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val isCaller = incomingCallId.isBlank()
+
     var muted by remember { mutableStateOf(false) }
-    var speakerOn by remember { mutableStateOf(false) }
+    var speakerOn by remember { mutableStateOf(isVideo) }
+    var videoEnabled by remember { mutableStateOf(isVideo) }
+    var callId by remember { mutableStateOf(incomingCallId) }
+    var callState by remember { mutableStateOf(CallState.CALLING) }
+    var elapsedSec by remember { mutableIntStateOf(0) }
+    var hasRemoteVideo by remember { mutableStateOf(false) }
+    var permissionDenied by remember { mutableStateOf(false) }
+    var answerSent by remember { mutableStateOf(false) }
+    var offerApplied by remember { mutableStateOf(false) }
+
+    val requiredPermissions = remember(isVideo) {
+        if (isVideo) {
+            arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
+        } else {
+            arrayOf(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    var permissionsGranted by remember {
+        mutableStateOf(
+            requiredPermissions.all {
+                ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
+            }
+        )
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        permissionsGranted = requiredPermissions.all { result[it] == true }
+        permissionDenied = !permissionsGranted
+    }
+
+    LaunchedEffect(Unit) {
+        if (!permissionsGranted) {
+            permissionLauncher.launch(requiredPermissions)
+        }
+    }
+
+    val webRtcManager = remember { WebRtcManager(context) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            webRtcManager.release()
+        }
+    }
+
+    LaunchedEffect(permissionsGranted, chatId, callerUid, isVideo) {
+        if (!permissionsGranted) return@LaunchedEffect
+
+        webRtcManager.startLocalMedia(isVideo = isVideo)
+
+        val activeId = if (isCaller && callId.isBlank() && callerUid.isNotBlank()) {
+            signalingRepo.startCall(
+                chatId = chatId,
+                callerUid = callerUid,
+                callerName = callerName,
+                isVideo = isVideo,
+                peerUid = peerUid
+            ).getOrDefault("")
+        } else {
+            callId
+        }
+
+        if (activeId.isBlank()) return@LaunchedEffect
+        callId = activeId
+        callState = CallState.RINGING
+
+        webRtcManager.createPeerConnection(
+            onIceCandidate = { candidate ->
+                scope.launch {
+                    signalingRepo.addIceCandidate(
+                        callId = activeId,
+                        isCaller = isCaller,
+                        candidate = IceCandidatePayload(
+                            sdpMid = candidate.sdpMid ?: "",
+                            sdpMLineIndex = candidate.sdpMLineIndex,
+                            sdp = candidate.sdp
+                        )
+                    )
+                }
+            },
+            onConnectionStateChange = { iceState ->
+                when (iceState) {
+                    PeerConnection.IceConnectionState.CHECKING -> callState = CallState.CONNECTING
+                    PeerConnection.IceConnectionState.CONNECTED,
+                    PeerConnection.IceConnectionState.COMPLETED -> callState = CallState.CONNECTED
+                    PeerConnection.IceConnectionState.DISCONNECTED -> callState = CallState.RECONNECTING
+                    PeerConnection.IceConnectionState.FAILED,
+                    PeerConnection.IceConnectionState.CLOSED -> {
+                        callState = CallState.ENDED
+                    }
+                    else -> Unit
+                }
+            },
+            onRemoteVideoTrack = {
+                hasRemoteVideo = true
+            }
+        )
+
+        if (isCaller) {
+            webRtcManager.createOffer { offer ->
+                scope.launch {
+                    signalingRepo.sendOffer(activeId, offer.type.canonicalForm(), offer.description)
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(callId) {
+        if (callId.isBlank()) return@LaunchedEffect
+        launch {
+            signalingRepo.observeCallStatus(callId).collect { status ->
+                when (status.lowercase()) {
+                    "accepted", "connected" -> if (callState != CallState.CONNECTED) {
+                        callState = CallState.CONNECTING
+                    }
+                    "ended", "declined" -> {
+                        callState = CallState.ENDED
+                        onEndCall()
+                    }
+                    "connecting" -> callState = CallState.CONNECTING
+                    else -> if (callState == CallState.CALLING) callState = CallState.RINGING
+                }
+            }
+        }
+        launch {
+            signalingRepo.observeIceCandidates(callId, fromCaller = !isCaller).collect { ice ->
+                webRtcManager.addRemoteIceCandidate(ice.sdpMid, ice.sdpMLineIndex, ice.sdp)
+            }
+        }
+        if (isCaller) {
+            launch {
+                signalingRepo.observeAnswer(callId).collect { answer ->
+                    if (answer != null && !answerSent) {
+                        answerSent = true
+                        webRtcManager.setRemoteDescription(answer.type, answer.sdp)
+                    }
+                }
+            }
+        } else {
+            launch {
+                signalingRepo.observeOffer(callId).collect { offer ->
+                    if (offer != null && !offerApplied) {
+                        offerApplied = true
+                        webRtcManager.setRemoteDescription(offer.type, offer.sdp) {
+                            webRtcManager.createAnswer { answer ->
+                                scope.launch {
+                                    signalingRepo.sendAnswer(callId, answer.type.canonicalForm(), answer.description)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(callState) {
+        if (callState == CallState.CONNECTED) {
+            while (true) {
+                delay(1000L)
+                elapsedSec += 1
+            }
+        }
+    }
+
+    val statusText = when {
+        permissionDenied -> stringResource(R.string.call_permission_required)
+        callState == CallState.CALLING -> stringResource(R.string.call_connecting)
+        callState == CallState.RINGING -> stringResource(R.string.call_ringing)
+        callState == CallState.CONNECTING || callState == CallState.RECONNECTING -> stringResource(R.string.call_connecting)
+        callState == CallState.CONNECTED -> String.format("%02d:%02d", elapsedSec / 60, elapsedSec % 60)
+        else -> stringResource(R.string.call_ended)
+    }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background
+        color = if (isVideo && hasRemoteVideo) Color.Black else MaterialTheme.colorScheme.background
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(32.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(top = 56.dp)
-            ) {
-                Box(
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (isVideo) {
+                AndroidView(
+                    factory = { ctx ->
+                        SurfaceViewRenderer(ctx).apply {
+                            init(webRtcManager.eglBase.eglBaseContext, null)
+                            setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
+                            setEnableHardwareScaler(true)
+                            webRtcManager.attachRemoteSink(this)
+                        }
+                    },
+                    onRelease = { renderer -> runCatching { renderer.release() } },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            if (!isVideo || !hasRemoteVideo) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier
-                        .size(124.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)),
-                    contentAlignment = Alignment.Center
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .padding(top = 88.dp, start = 32.dp, end = 32.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(92.dp)
+                            .size(116.dp)
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Person,
+                            imageVector = if (videoEnabled) Icons.Default.Videocam else Icons.Default.Person,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(46.dp)
+                            modifier = Modifier.size(54.dp)
                         )
                     }
-                }
-                Spacer(Modifier.height(24.dp))
-                Text(
-                    text = peerName,
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(Modifier.height(8.dp))
-                Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = CircleShape
-                ) {
+                    Spacer(Modifier.height(6.dp))
                     Text(
-                        text = stringResource(R.string.calling),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                        text = peerName.ifBlank { stringResource(R.string.app_name) },
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (permissionDenied) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                        textAlign = TextAlign.Center
                     )
                 }
+            } else {
+                Text(
+                    text = "${peerName.ifBlank { stringResource(R.string.app_name) }} · $statusText",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.White,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .statusBarsPadding()
+                        .padding(16.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.Black.copy(alpha = 0.45f))
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                )
             }
 
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                shape = CircleShape,
-                modifier = Modifier.padding(bottom = 16.dp)
+            if (isVideo && videoEnabled && permissionsGranted) {
+                AndroidView(
+                    factory = { ctx ->
+                        SurfaceViewRenderer(ctx).apply {
+                            init(webRtcManager.eglBase.eglBaseContext, null)
+                            setMirror(true)
+                            setZOrderMediaOverlay(true)
+                            setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
+                            setEnableHardwareScaler(true)
+                            webRtcManager.attachLocalSink(this)
+                        }
+                    },
+                    onRelease = { renderer -> runCatching { renderer.release() } },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .statusBarsPadding()
+                        .padding(16.dp)
+                        .size(width = 104.dp, height = 148.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                )
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 36.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(24.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                FilledTonalIconButton(
+                    onClick = {
+                        muted = !muted
+                        webRtcManager.setMicEnabled(!muted)
+                    },
+                    modifier = Modifier.size(54.dp)
                 ) {
+                    Icon(
+                        imageVector = if (muted) Icons.Default.MicOff else Icons.Default.Mic,
+                        contentDescription = null
+                    )
+                }
+                if (isVideo) {
                     FilledTonalIconButton(
-                        onClick = { muted = !muted },
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = if (muted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-                            contentColor = if (muted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                        ),
-                        modifier = Modifier.size(56.dp)
+                        onClick = {
+                            videoEnabled = !videoEnabled
+                            webRtcManager.setVideoEnabled(videoEnabled)
+                        },
+                        modifier = Modifier.size(54.dp)
                     ) {
                         Icon(
-                            if (muted) Icons.Default.MicOff else Icons.Default.Mic,
-                            contentDescription = stringResource(if (muted) R.string.unmute else R.string.mute)
+                            imageVector = if (videoEnabled) Icons.Default.Videocam else Icons.Default.VideocamOff,
+                            contentDescription = null
                         )
                     }
-
                     FilledTonalIconButton(
-                        onClick = { speakerOn = !speakerOn },
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = if (speakerOn) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-                            contentColor = if (speakerOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                        ),
-                        modifier = Modifier.size(56.dp)
+                        onClick = { webRtcManager.switchCamera() },
+                        modifier = Modifier.size(54.dp)
                     ) {
                         Icon(
-                            Icons.Default.VolumeUp,
-                            contentDescription = stringResource(R.string.speaker)
+                            imageVector = Icons.Default.Cameraswitch,
+                            contentDescription = stringResource(R.string.call_switch_camera)
                         )
                     }
-
-                    FloatingActionButton(
-                        onClick = onEndCall,
-                        shape = CircleShape,
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError,
-                        modifier = Modifier.size(56.dp)
-                    ) {
-                        Icon(Icons.Default.CallEnd, contentDescription = stringResource(R.string.end_call))
-                    }
+                }
+                FilledTonalIconButton(
+                    onClick = {
+                        speakerOn = !speakerOn
+                        webRtcManager.setSpeakerphoneOn(speakerOn)
+                    },
+                    modifier = Modifier.size(54.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.VolumeUp,
+                        contentDescription = null,
+                        tint = if (speakerOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        scope.launch {
+                            signalingRepo.updateCallStatus(callId, "ended")
+                        }
+                        webRtcManager.release()
+                        onEndCall()
+                    },
+                    modifier = Modifier
+                        .size(62.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.error)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CallEnd,
+                        contentDescription = stringResource(R.string.end_call),
+                        tint = MaterialTheme.colorScheme.onError,
+                        modifier = Modifier.size(28.dp)
+                    )
                 }
             }
         }

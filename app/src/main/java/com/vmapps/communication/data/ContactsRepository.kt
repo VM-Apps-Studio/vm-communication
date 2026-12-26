@@ -131,4 +131,41 @@ class ContactsRepository(
         }
         chatId
     }
+
+    suspend fun blockUser(entry: ContactEntry): Result<Unit> = runCatching {
+        val uid = myUid ?: error("Not signed in")
+        val blocked = entry.copy(state = "blocked")
+        db.collection("users").document(uid).collection("blocked").document(entry.otherUid)
+            .set(blocked, SetOptions.merge()).await()
+        db.collection("users").document(uid).collection("contacts").document(entry.otherUid)
+            .delete().await()
+    }
+
+    suspend fun unblockUser(otherUid: String): Result<Unit> = runCatching {
+        val uid = myUid ?: error("Not signed in")
+        db.collection("users").document(uid).collection("blocked").document(otherUid)
+            .delete().await()
+    }
+
+    fun observeBlockedUsers(): Flow<List<ContactEntry>> = callbackFlow {
+        val uid = myUid
+        if (uid == null) {
+            trySend(emptyList())
+            close()
+            return@callbackFlow
+        }
+        val listener = db.collection("users").document(uid)
+            .collection("blocked")
+            .addSnapshotListener { snap, err ->
+                if (err != null) {
+                    trySend(emptyList())
+                    return@addSnapshotListener
+                }
+                val list = snap?.documents?.mapNotNull { doc ->
+                    doc.toObject(ContactEntry::class.java)?.copy(otherUid = doc.id)
+                } ?: emptyList()
+                trySend(list)
+            }
+        awaitClose { listener.remove() }
+    }
 }

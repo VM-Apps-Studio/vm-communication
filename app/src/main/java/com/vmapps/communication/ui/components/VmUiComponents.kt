@@ -161,45 +161,7 @@ fun SoftTextField(
     )
 }
 
-@Composable
-fun BorderlessSwitch(
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val trackColor by animateColorAsState(
-        targetValue = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
-        label = "switch_track"
-    )
-    val thumbColor by animateColorAsState(
-        targetValue = if (checked) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-        label = "switch_thumb"
-    )
-    val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 23.dp else 3.dp,
-        label = "switch_offset"
-    )
 
-    Box(
-        modifier = modifier
-            .size(width = 44.dp, height = 24.dp)
-            .clip(CircleShape)
-            .background(trackColor)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) { onCheckedChange(!checked) },
-        contentAlignment = Alignment.CenterStart
-    ) {
-        Box(
-            modifier = Modifier
-                .offset(x = thumbOffset)
-                .size(18.dp)
-                .clip(CircleShape)
-                .background(thumbColor)
-        )
-    }
-}
 
 @Composable
 fun SettingsSectionHeader(title: String, modifier: Modifier = Modifier) {

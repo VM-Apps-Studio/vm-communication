@@ -42,13 +42,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.credentials.CredentialManager
-import androidx.credentials.GetCredentialRequest
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
-import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
-import androidx.credentials.exceptions.GetCredentialCancellationException
-import androidx.credentials.exceptions.NoCredentialException
-import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.vmapps.communication.R
 import com.vmapps.communication.auth.AuthRepository
 import com.vmapps.communication.data.PreferencesManager
@@ -56,9 +49,6 @@ import com.vmapps.communication.ui.components.LanguageTogglePill
 import com.vmapps.communication.ui.components.SoftTextField
 import com.vmapps.communication.ui.components.TonalIconBadge
 import kotlinx.coroutines.launch
-
-private const val GOOGLE_WEB_CLIENT_ID =
-    "32459023791-76cfmicloivf3ed8vag2oomlq6uveuf3.apps.googleusercontent.com"
 
 @Composable
 fun LoginScreen(
@@ -368,7 +358,7 @@ fun LoginScreen(
                             loading = true
                             errorMsg = null
                             bannerMsg = null
-                            launchGoogleSignIn(activity, authRepo, GOOGLE_WEB_CLIENT_ID)
+                            launchGoogleSignIn(activity, authRepo)
                                 .onSuccess {
                                     val profile = authRepo.fetchMyProfile().getOrNull()
                                     onSignedIn(profile == null || profile.handle.isBlank())
@@ -560,8 +550,7 @@ private fun friendlyAuthError(raw: Throwable?, lang: String): String {
 
 suspend fun launchGoogleSignIn(
     activity: Activity,
-    authRepo: AuthRepository,
-    webClientId: String
+    authRepo: AuthRepository
 ): Result<Unit> {
     return authRepo.signInWithGoogleOAuth(activity)
 }

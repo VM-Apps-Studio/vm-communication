@@ -9,9 +9,12 @@ import androidx.navigation.compose.rememberNavController
 import com.vmapps.communication.BuildConfig
 import com.vmapps.communication.R
 import com.vmapps.communication.auth.AuthRepository
+import com.vmapps.communication.call.CallSignalingRepository
 import com.vmapps.communication.chat.ChatRepository
 import com.vmapps.communication.data.ContactsRepository
 import com.vmapps.communication.data.PreferencesManager
+import com.vmapps.communication.data.PresenceManager
+import com.vmapps.communication.service.VMFirebaseMessagingService
 import com.vmapps.communication.ui.components.UpdateDialog
 import com.vmapps.communication.ui.screens.*
 import com.vmapps.communication.update.AppUpdater
@@ -23,6 +26,22 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
     val authRepo = remember { AuthRepository() }
     val chatRepo = remember { ChatRepository() }
     val contactsRepo = remember { ContactsRepository() }
+    val signalingRepo = remember { CallSignalingRepository() }
+    val presenceManager = remember { PresenceManager() }
+    val hideLastSeen by prefs.hideLastSeenFlow.collectAsState(initial = false)
+    val signedInUid = authRepo.currentUser?.uid
+
+    LaunchedEffect(signedInUid, hideLastSeen) {
+        if (!signedInUid.isNullOrBlank()) {
+            VMFirebaseMessagingService.ensureChannel(activity)
+            VMFirebaseMessagingService.syncCurrentFcmToken()
+            if (hideLastSeen) {
+                presenceManager.setOffline(signedInUid)
+            } else {
+                presenceManager.setOnline(signedInUid)
+            }
+        }
+    }
     val startDestination = if (authRepo.currentUser != null) "chats" else "login"
 
     var pendingLoginEmail by remember { mutableStateOf("") }
@@ -158,7 +177,23 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
                 chatId = chatId,
                 currentUid = uid,
                 chatRepo = chatRepo,
-                onBack = { navController.popBackStack() }
+                onBack = { navController.popBackStack() },
+                onStartCall = { isVideo -> navController.navigate("call/$chatId/$isVideo") }
+            )
+        }
+        composable("call/{chatId}/{isVideo}") { backStack ->
+            val chatId = backStack.arguments?.getString("chatId") ?: return@composable
+            val isVideo = backStack.arguments?.getString("isVideo")?.toBoolean() ?: false
+            val uid = authRepo.currentUser?.uid ?: ""
+            val name = authRepo.currentUser?.displayName.orEmpty().ifBlank { authRepo.currentUser?.email.orEmpty() }
+            AudioCallScreen(
+                chatId = chatId,
+                callerUid = uid,
+                callerName = name,
+                peerName = stringResource(R.string.app_name),
+                isVideo = isVideo,
+                signalingRepo = signalingRepo,
+                onEndCall = { navController.popBackStack() }
             )
         }
         composable("settings") {
