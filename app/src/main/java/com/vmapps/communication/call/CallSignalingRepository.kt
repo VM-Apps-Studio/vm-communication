@@ -168,4 +168,16 @@ class CallSignalingRepository(
             }
         awaitClose { listener.remove() }
     }
+
+    /**
+     * Loads optional TURN relay credentials from Firestore `app_config/webrtc`
+     * so TURN can be enabled or rotated anytime without rebuilding the app.
+     */
+    suspend fun fetchTurnConfig(): TurnServerConfig = runCatching {
+        val doc = db.collection("app_config").document("webrtc").get().await()
+        val urls = (doc.get("turnUrls") as? List<*>)?.mapNotNull { it as? String }?.filter { it.isNotBlank() }.orEmpty()
+        val user = doc.getString("turnUsername").orEmpty()
+        val pass = doc.getString("turnCredential").orEmpty()
+        TurnServerConfig(urls = urls, username = user, credential = pass)
+    }.getOrDefault(TurnServerConfig())
 }

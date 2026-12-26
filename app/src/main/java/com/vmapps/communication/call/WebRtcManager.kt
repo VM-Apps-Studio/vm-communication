@@ -39,7 +39,7 @@ data class TurnServerConfig(
  */
 class WebRtcManager(
     private val context: Context,
-    private val turnConfig: TurnServerConfig = TurnServerConfig()
+    private var turnConfig: TurnServerConfig = TurnServerConfig()
 ) {
     val eglBase: EglBase = EglBase.create()
 
@@ -80,10 +80,18 @@ class WebRtcManager(
         audioDeviceModule.release()
     }
 
+    fun updateTurnConfig(config: TurnServerConfig) {
+        if (config.urls.isNotEmpty()) {
+            turnConfig = config
+        }
+    }
+
     private fun buildIceServers(): List<PeerConnection.IceServer> {
         val servers = mutableListOf(
             PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer(),
-            PeerConnection.IceServer.builder("stun:stun1.l.google.com:19302").createIceServer()
+            PeerConnection.IceServer.builder("stun:stun1.l.google.com:19302").createIceServer(),
+            PeerConnection.IceServer.builder("stun:stun2.l.google.com:19302").createIceServer(),
+            PeerConnection.IceServer.builder("stun:stun.cloudflare.com:3478").createIceServer()
         )
         if (turnConfig.urls.isNotEmpty() && turnConfig.username.isNotBlank()) {
             servers += PeerConnection.IceServer.builder(turnConfig.urls)
@@ -92,6 +100,10 @@ class WebRtcManager(
                 .createIceServer()
         }
         return servers
+    }
+
+    fun restartIce() {
+        runCatching { peerConnection?.restartIce() }
     }
 
     fun startLocalMedia(isVideo: Boolean, localSink: SurfaceViewRenderer? = null) {
@@ -158,6 +170,9 @@ class WebRtcManager(
 
         val rtcConfig = PeerConnection.RTCConfiguration(buildIceServers()).apply {
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
+            bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
+            rtcpMuxPolicy = PeerConnection.RtcpMuxPolicy.REQUIRE
+            tcpCandidatePolicy = PeerConnection.TcpCandidatePolicy.ENABLED
             continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
         }
 

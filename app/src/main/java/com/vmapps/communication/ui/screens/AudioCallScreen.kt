@@ -67,6 +67,7 @@ fun AudioCallScreen(
     var permissionDenied by remember { mutableStateOf(false) }
     var answerSent by remember { mutableStateOf(false) }
     var offerApplied by remember { mutableStateOf(false) }
+    var iceRestartAttempted by remember { mutableStateOf(false) }
 
     val requiredPermissions = remember(isVideo) {
         if (isVideo) {
@@ -108,6 +109,7 @@ fun AudioCallScreen(
     LaunchedEffect(permissionsGranted, chatId, callerUid, isVideo) {
         if (!permissionsGranted) return@LaunchedEffect
 
+        webRtcManager.updateTurnConfig(signalingRepo.fetchTurnConfig())
         webRtcManager.startLocalMedia(isVideo = isVideo)
 
         val activeId = if (isCaller && callId.isBlank() && callerUid.isNotBlank()) {
@@ -146,7 +148,15 @@ fun AudioCallScreen(
                     PeerConnection.IceConnectionState.CONNECTED,
                     PeerConnection.IceConnectionState.COMPLETED -> callState = CallState.CONNECTED
                     PeerConnection.IceConnectionState.DISCONNECTED -> callState = CallState.RECONNECTING
-                    PeerConnection.IceConnectionState.FAILED,
+                    PeerConnection.IceConnectionState.FAILED -> {
+                        if (!iceRestartAttempted) {
+                            iceRestartAttempted = true
+                            callState = CallState.RECONNECTING
+                            webRtcManager.restartIce()
+                        } else {
+                            callState = CallState.ENDED
+                        }
+                    }
                     PeerConnection.IceConnectionState.CLOSED -> {
                         callState = CallState.ENDED
                     }
