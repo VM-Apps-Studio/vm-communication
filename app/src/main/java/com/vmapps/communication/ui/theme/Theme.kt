@@ -26,17 +26,116 @@ data class VmAccentOption(
     val id: String,
     val primaryLight: Color,
     val primaryDark: Color,
+    val onPrimaryDark: Color,
     val containerLight: Color,
-    val containerDark: Color
+    val containerDark: Color,
+    val darkBg: Color,
+    val darkSurface: Color,
+    val darkLow: Color,
+    val darkMid: Color,
+    val darkHigh: Color,
+    val darkHighest: Color,
+    val darkOutline: Color,
+    val darkOutlineVariant: Color
 )
 
 val VmAccentOptions = listOf(
-    VmAccentOption("teal", Color(0xFF006D5B), Color(0xFF5ADBC0), Color(0xFFD2F3EA), Color(0xFF0E3D34)),
-    VmAccentOption("blue", Color(0xFF1565C0), Color(0xFF7CB8FF), Color(0xFFD8E9FF), Color(0xFF103159)),
-    VmAccentOption("green", Color(0xFF2E7D32), Color(0xFF81C784), Color(0xFFD9F2DB), Color(0xFF163B1A)),
-    VmAccentOption("purple", Color(0xFF6A3FB5), Color(0xFFCBB0FF), Color(0xFFEDE2FF), Color(0xFF341E5C)),
-    VmAccentOption("saffron", Color(0xFFD96400), Color(0xFFFFB26B), Color(0xFFFFE4CC), Color(0xFF4A2506)),
-    VmAccentOption("rose", Color(0xFFC2185B), Color(0xFFFF8AB4), Color(0xFFFFD8E6), Color(0xFF4D1128))
+    VmAccentOption(
+        id = "teal",
+        primaryLight = Color(0xFF0B6E5C),
+        primaryDark = Color(0xFF66C9B4),
+        onPrimaryDark = Color(0xFF07251F),
+        containerLight = Color(0xFFD5F1EA),
+        containerDark = Color(0xFF143C34),
+        darkBg = Color(0xFF0E1312),
+        darkSurface = Color(0xFF141B19),
+        darkLow = Color(0xFF18201E),
+        darkMid = Color(0xFF1C2523),
+        darkHigh = Color(0xFF232E2B),
+        darkHighest = Color(0xFF2B3835),
+        darkOutline = Color(0xFF3E4D49),
+        darkOutlineVariant = Color(0xFF293431)
+    ),
+    VmAccentOption(
+        id = "blue",
+        primaryLight = Color(0xFF1D5FB8),
+        primaryDark = Color(0xFF82B4F5),
+        onPrimaryDark = Color(0xFF08203E),
+        containerLight = Color(0xFFDCEAFE),
+        containerDark = Color(0xFF153054),
+        darkBg = Color(0xFF0E1218),
+        darkSurface = Color(0xFF141921),
+        darkLow = Color(0xFF181E27),
+        darkMid = Color(0xFF1C232E),
+        darkHigh = Color(0xFF232C39),
+        darkHighest = Color(0xFF2B3646),
+        darkOutline = Color(0xFF3E4C5E),
+        darkOutlineVariant = Color(0xFF293342)
+    ),
+    VmAccentOption(
+        id = "green",
+        primaryLight = Color(0xFF2D7635),
+        primaryDark = Color(0xFF86C98B),
+        onPrimaryDark = Color(0xFF0A260D),
+        containerLight = Color(0xFFDDF1DF),
+        containerDark = Color(0xFF1A3A1E),
+        darkBg = Color(0xFF0E130F),
+        darkSurface = Color(0xFF141B15),
+        darkLow = Color(0xFF182019),
+        darkMid = Color(0xFF1C251D),
+        darkHigh = Color(0xFF232E25),
+        darkHighest = Color(0xFF2B382D),
+        darkOutline = Color(0xFF3F4E41),
+        darkOutlineVariant = Color(0xFF2A352C)
+    ),
+    VmAccentOption(
+        id = "purple",
+        primaryLight = Color(0xFF6747B5),
+        primaryDark = Color(0xFFBBA2F0),
+        onPrimaryDark = Color(0xFF211145),
+        containerLight = Color(0xFFECE4FD),
+        containerDark = Color(0xFF312257),
+        darkBg = Color(0xFF100E16),
+        darkSurface = Color(0xFF17141F),
+        darkLow = Color(0xFF1B1824),
+        darkMid = Color(0xFF201C2A),
+        darkHigh = Color(0xFF272234),
+        darkHighest = Color(0xFF312B40),
+        darkOutline = Color(0xFF473F5A),
+        darkOutlineVariant = Color(0xFF302A3E)
+    ),
+    VmAccentOption(
+        id = "saffron",
+        primaryLight = Color(0xFFC96210),
+        primaryDark = Color(0xFFF2B179),
+        onPrimaryDark = Color(0xFF381902),
+        containerLight = Color(0xFFFCE6D2),
+        containerDark = Color(0xFF45270D),
+        darkBg = Color(0xFF14110E),
+        darkSurface = Color(0xFF1B1713),
+        darkLow = Color(0xFF201B16),
+        darkMid = Color(0xFF251F19),
+        darkHigh = Color(0xFF2E271F),
+        darkHighest = Color(0xFF382F26),
+        darkOutline = Color(0xFF504438),
+        darkOutlineVariant = Color(0xFF362E25)
+    ),
+    VmAccentOption(
+        id = "rose",
+        primaryLight = Color(0xFFB6245B),
+        primaryDark = Color(0xFFEC96B6),
+        onPrimaryDark = Color(0xFF3D0A1E),
+        containerLight = Color(0xFFFCE0EB),
+        containerDark = Color(0xFF46192C),
+        darkBg = Color(0xFF150F12),
+        darkSurface = Color(0xFF1C1418),
+        darkLow = Color(0xFF21181D),
+        darkMid = Color(0xFF261C22),
+        darkHigh = Color(0xFF2F232A),
+        darkHighest = Color(0xFF3A2B34),
+        darkOutline = Color(0xFF523E49),
+        darkOutlineVariant = Color(0xFF382A32)
+    )
 )
 
 fun buildVmColorScheme(
@@ -77,53 +176,55 @@ fun buildVmColorScheme(
             onTertiary = Color.White,
             tertiaryContainer = opt.containerLight,
             onTertiaryContainer = opt.primaryLight,
-            background = Color(0xFFF3F6F5),
-            onBackground = Color(0xFF131A18),
+            background = Color(0xFFF4F6F6),
+            onBackground = Color(0xFF161B1A),
             surface = Color(0xFFFFFFFF),
-            onSurface = Color(0xFF131A18),
-            surfaceVariant = Color(0xFFE7ECEA),
-            onSurfaceVariant = Color(0xFF4D5955),
-            surfaceDim = Color(0xFFE4E9E7),
+            onSurface = Color(0xFF161B1A),
+            surfaceVariant = Color(0xFFE9EDED),
+            onSurfaceVariant = Color(0xFF525E5B),
+            surfaceDim = Color(0xFFE5E9E9),
             surfaceBright = Color(0xFFFFFFFF),
             surfaceContainerLowest = Color(0xFFFFFFFF),
-            surfaceContainerLow = Color(0xFFF8FBFA),
-            surfaceContainer = Color(0xFFEEF3F1),
-            surfaceContainerHigh = Color(0xFFE7ECEA),
-            surfaceContainerHighest = Color(0xFFDEE5E2),
-            outline = Color(0xFFBDC7C3),
-            outlineVariant = Color(0xFFDDE4E1),
-            error = Color(0xFFC62828),
+            surfaceContainerLow = Color(0xFFF8FAFA),
+            surfaceContainer = Color(0xFFF0F3F3),
+            surfaceContainerHigh = Color(0xFFE9EDED),
+            surfaceContainerHighest = Color(0xFFDFE5E5),
+            outline = Color(0xFFBFC8C6),
+            outlineVariant = Color(0xFFDDE3E2),
+            error = Color(0xFFBC3535),
             onError = Color.White,
-            errorContainer = Color(0xFFFFE5E5),
-            onErrorContainer = Color(0xFF8E0000)
+            errorContainer = Color(0xFFFCE8E8),
+            onErrorContainer = Color(0xFF8C1D1D)
         )
     } else {
-        val bg = if (amoledBlack) Color.Black else Color(0xFF0E1412)
-        val surf = if (amoledBlack) Color(0xFF0A0A0A) else Color(0xFF141C1A)
-        val low = if (amoledBlack) Color(0xFF101010) else Color(0xFF18221F)
-        val mid = if (amoledBlack) Color(0xFF161616) else Color(0xFF1C2724)
-        val high = if (amoledBlack) Color(0xFF1E1E1E) else Color(0xFF23302D)
-        val highest = if (amoledBlack) Color(0xFF262626) else Color(0xFF2B3A36)
+        val bg = if (amoledBlack) Color.Black else opt.darkBg
+        val surf = if (amoledBlack) Color(0xFF0A0A0A) else opt.darkSurface
+        val low = if (amoledBlack) Color(0xFF101010) else opt.darkLow
+        val mid = if (amoledBlack) Color(0xFF161616) else opt.darkMid
+        val high = if (amoledBlack) Color(0xFF1E1E1E) else opt.darkHigh
+        val highest = if (amoledBlack) Color(0xFF262626) else opt.darkHighest
+        val outline = if (amoledBlack) Color(0xFF3A3A3A) else opt.darkOutline
+        val outlineVar = if (amoledBlack) Color(0xFF262626) else opt.darkOutlineVariant
 
         darkColorScheme(
             primary = opt.primaryDark,
-            onPrimary = Color(0xFF06211B),
+            onPrimary = opt.onPrimaryDark,
             primaryContainer = opt.containerDark,
             onPrimaryContainer = opt.primaryDark,
             secondary = opt.primaryDark.copy(alpha = 0.85f),
-            onSecondary = Color(0xFF06211B),
+            onSecondary = opt.onPrimaryDark,
             secondaryContainer = opt.containerDark,
             onSecondaryContainer = opt.primaryDark,
             tertiary = opt.primaryDark,
-            onTertiary = Color(0xFF06211B),
+            onTertiary = opt.onPrimaryDark,
             tertiaryContainer = opt.containerDark,
             onTertiaryContainer = opt.primaryDark,
             background = bg,
-            onBackground = Color(0xFFE8F0ED),
+            onBackground = Color(0xFFECEAF2),
             surface = surf,
-            onSurface = Color(0xFFE8F0ED),
+            onSurface = Color(0xFFECEAF2),
             surfaceVariant = high,
-            onSurfaceVariant = Color(0xFFA7B5B0),
+            onSurfaceVariant = Color(0xFFAFAAB8),
             surfaceDim = bg,
             surfaceBright = highest,
             surfaceContainerLowest = bg,
@@ -131,12 +232,12 @@ fun buildVmColorScheme(
             surfaceContainer = mid,
             surfaceContainerHigh = high,
             surfaceContainerHighest = highest,
-            outline = Color(0xFF3E4C47),
-            outlineVariant = Color(0xFF293430),
-            error = Color(0xFFFF6B6B),
-            onError = Color(0xFF3E0000),
-            errorContainer = Color(0xFF5A1616),
-            onErrorContainer = Color(0xFFFFD6D6)
+            outline = outline,
+            outlineVariant = outlineVar,
+            error = Color(0xFFEF8A8A),
+            onError = Color(0xFF3D0C0C),
+            errorContainer = Color(0xFF421C22),
+            onErrorContainer = Color(0xFFF6B5BC)
         )
     }
 }

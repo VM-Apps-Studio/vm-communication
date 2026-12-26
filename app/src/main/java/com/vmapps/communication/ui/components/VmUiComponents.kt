@@ -954,15 +954,20 @@ fun UpdateDialog(
                         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        TextButton(
+                        FilledTonalButton(
                             onClick = onDismiss,
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
-                            modifier = Modifier.height(42.dp)
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
+                            ),
+                            border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 0.dp),
+                            modifier = Modifier.height(40.dp)
                         ) {
                             Text(
                                 text = stringResource(R.string.later),
                                 style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
                                 maxLines = 1,
                                 softWrap = false
                             )
@@ -1007,9 +1012,14 @@ fun UpdateDialog(
                                 }
                             },
                             enabled = cachedFile != null || !release.apkUrl.isNullOrBlank(),
-                            shape = RoundedCornerShape(14.dp),
-                            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 0.dp),
-                            modifier = Modifier.height(42.dp)
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                            border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+                            contentPadding = PaddingValues(horizontal = 22.dp, vertical = 0.dp),
+                            modifier = Modifier.height(40.dp)
                         ) {
                             Text(
                                 text = when {
@@ -1056,11 +1066,18 @@ fun CompactFilterChipRow(
                 else MaterialTheme.colorScheme.onSurfaceVariant,
                 label = "chip_fg"
             )
+            val chipShape = RoundedCornerShape(10.dp)
             Box(
                 modifier = Modifier
                     .height(32.dp)
-                    .clip(CircleShape)
+                    .clip(chipShape)
                     .background(bg)
+                    .border(
+                        0.75.dp,
+                        if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                        chipShape
+                    )
                     .clickable { onSelect(key) }
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center
@@ -1085,31 +1102,45 @@ fun LanguageTogglePill(
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val outerShape = RoundedCornerShape(12.dp)
+    val innerShape = RoundedCornerShape(9.dp)
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
         Row(
             modifier = modifier
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.9f))
-                .border(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f), CircleShape)
+                .height(34.dp)
+                .clip(outerShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), outerShape)
                 .padding(3.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             listOf("en" to "EN", "hi" to "HI").forEach { (code, label) ->
                 val selected = selectedLang == code
+                val bg by animateColorAsState(
+                    targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                    label = "lang_bg"
+                )
+                val fg by animateColorAsState(
+                    targetValue = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
+                    label = "lang_fg"
+                )
+                val borderColor = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.42f) else Color.Transparent
                 Box(
                     modifier = Modifier
-                        .clip(CircleShape)
-                        .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                        .fillMaxHeight()
+                        .clip(innerShape)
+                        .background(bg)
+                        .border(0.75.dp, borderColor, innerShape)
                         .clickable { if (!selected) onSelect(code) }
-                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                        .padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = label,
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = fg,
                         maxLines = 1,
                         softWrap = false
                     )

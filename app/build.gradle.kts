@@ -13,8 +13,8 @@ android {
         applicationId = "com.vmapps.communication"
         minSdk = 24
         targetSdk = 35
-        versionCode = 30
-        versionName = "1.2.23"
+        versionCode = 31
+        versionName = "1.2.24"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
