@@ -1,5 +1,6 @@
 package com.vmapps.communication.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -9,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Dialpad
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -20,31 +22,28 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.vmapps.communication.R
+import com.vmapps.communication.auth.AuthRepository
+import com.vmapps.communication.data.ContactEntry
+import com.vmapps.communication.data.ContactsRepository
 import com.vmapps.communication.ui.components.CompactFilterChipRow
 import com.vmapps.communication.ui.components.EmptyStateCard
 import com.vmapps.communication.ui.components.VmBottomBar
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CallHistoryScreen(
-    onOpenTab: (String) -> Unit
+    authRepo: AuthRepository,
+    contactsRepo: ContactsRepository,
+    onOpenTab: (String) -> Unit,
+    onStartCall: (chatId: String, isVideo: Boolean) -> Unit
 ) {
     var filter by remember { mutableStateOf("all") }
-    val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
-    val comingSoonMsg = stringResource(R.string.feature_coming_soon)
-
-    val showComingSoon: () -> Unit = {
-        scope.launch {
-            snackbarHostState.currentSnackbarData?.dismiss()
-            snackbarHostState.showSnackbar(comingSoonMsg)
-        }
-    }
+    var pickerIsVideo by remember { mutableStateOf<Boolean?>(null) }
+    val contacts by contactsRepo.observeMyContacts().collectAsState(initial = emptyList())
+    val myUid = authRepo.currentUser?.uid.orEmpty()
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
@@ -65,10 +64,11 @@ fun CallHistoryScreen(
         },
         floatingActionButton = {
             FloatingActionButton(
-                onClick = showComingSoon,
-                shape = RoundedCornerShape(16.dp),
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
+                onClick = { pickerIsVideo = false },
+                shape = RoundedCornerShape(14.dp),
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 2.dp)
             ) {
                 Icon(Icons.Default.Call, contentDescription = stringResource(R.string.audio_call))
             }
@@ -89,10 +89,18 @@ fun CallHistoryScreen(
                         .padding(horizontal = 12.dp, vertical = 14.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
-                    CallQuickAction(Icons.Default.Call, stringResource(R.string.audio_call), showComingSoon)
-                    CallQuickAction(Icons.Default.Videocam, stringResource(R.string.video_call), showComingSoon)
-                    CallQuickAction(Icons.Default.Dialpad, stringResource(R.string.action_keypad), showComingSoon)
-                    CallQuickAction(Icons.Default.FavoriteBorder, stringResource(R.string.filter_favourites), showComingSoon)
+                    CallQuickAction(Icons.Default.Call, stringResource(R.string.audio_call)) {
+                        pickerIsVideo = false
+                    }
+                    CallQuickAction(Icons.Default.Videocam, stringResource(R.string.video_call)) {
+                        pickerIsVideo = true
+                    }
+                    CallQuickAction(Icons.Default.Dialpad, stringResource(R.string.action_keypad)) {
+                        onOpenTab("contacts")
+                    }
+                    CallQuickAction(Icons.Default.FavoriteBorder, stringResource(R.string.filter_favourites)) {
+                        onOpenTab("contacts")
+                    }
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
@@ -135,6 +143,140 @@ fun CallHistoryScreen(
             }
         }
     }
+
+    pickerIsVideo?.let { isVideo ->
+        CallContactPickerDialog(
+            contacts = contacts,
+            isVideo = isVideo,
+            onDismiss = { pickerIsVideo = null },
+            onOpenContacts = {
+                pickerIsVideo = null
+                onOpenTab("contacts")
+            },
+            onSelectContact = { entry ->
+                pickerIsVideo = null
+                if (myUid.isNotBlank() && entry.otherUid.isNotBlank()) {
+                    val chatId = listOf(myUid, entry.otherUid).sorted().joinToString("_")
+                    onStartCall(chatId, isVideo)
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun CallContactPickerDialog(
+    contacts: List<ContactEntry>,
+    isVideo: Boolean,
+    onDismiss: () -> Unit,
+    onOpenContacts: () -> Unit,
+    onSelectContact: (ContactEntry) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(20.dp),
+        title = {
+            Text(
+                text = if (isVideo) stringResource(R.string.video_call) else stringResource(R.string.audio_call),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+        },
+        text = {
+            if (contacts.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.no_contacts_yet_call),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    contacts.forEach { entry ->
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSelectContact(entry) }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primaryContainer),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        Icons.Default.Person,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = entry.name.ifBlank { "@${entry.handle}" },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    if (entry.handle.isNotBlank()) {
+                                        Text(
+                                            text = "@${entry.handle}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Icon(
+                                    imageVector = if (isVideo) Icons.Default.Videocam else Icons.Default.Call,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        dismissButton = {
+            FilledTonalButton(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
+                ),
+                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+                modifier = Modifier.height(38.dp)
+            ) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+        confirmButton = {
+            if (contacts.isEmpty()) {
+                Button(
+                    onClick = onOpenContacts,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    ),
+                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+                    modifier = Modifier.height(38.dp)
+                ) {
+                    Text(stringResource(R.string.contacts))
+                }
+            }
+        }
+    )
 }
 
 @Composable

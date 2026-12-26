@@ -111,7 +111,6 @@
     <string name="filter_favourites">पसंदीदा</string>
     <string name="action_keypad">कीपैड</string>
     <string name="recent">हाल के</string>
-    <string name="feature_coming_soon">लाइव कॉलिंग जल्द ही जोड़ी जाएगी।</string>
     <string name="help_guide">यूज़र गाइड और सहायता</string>
     <string name="help_guide_sub">नए यूज़र के लिए आसान स्टेप-बाय-स्टेप गाइड</string>
 <string name="privacy_sub">लास्ट-सीन और रीड रसीद</string>
@@ -153,4 +152,5 @@
     <string name="call_ended">कॉल समाप्त</string>
     <string name="call_permission_required">कॉल के लिए माइक्रोफोन/कैमरा अनुमति आवश्यक है</string>
     <string name="call_switch_camera">कैमरा बदलें</string>
+    <string name="no_contacts_yet_call">ऑडियो या वीडियो कॉल शुरू करने के लिए पहले किसी संपर्क को जोड़ें।</string>
 </resources>

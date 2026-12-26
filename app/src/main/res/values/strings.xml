@@ -111,7 +111,6 @@
     <string name="filter_favourites">Favourites</string>
     <string name="action_keypad">Keypad</string>
     <string name="recent">Recent</string>
-    <string name="feature_coming_soon">Live calling setup is coming soon.</string>
     <string name="help_guide">Help &amp; User Guide</string>
     <string name="help_guide_sub">Step-by-step quick guide for new users</string>
 <string name="privacy_sub">Last seen &amp; read receipts</string>
@@ -153,4 +152,5 @@
     <string name="call_ended">Call ended</string>
     <string name="call_permission_required">Microphone/Camera permission required for calls</string>
     <string name="call_switch_camera">Switch Camera</string>
+    <string name="no_contacts_yet_call">Add a contact first to start an audio or video call.</string>
 </resources>

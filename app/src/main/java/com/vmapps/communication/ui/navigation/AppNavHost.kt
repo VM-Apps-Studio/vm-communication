@@ -160,7 +160,12 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
             )
         }
         composable("calls") {
-            CallHistoryScreen(onOpenTab = navigateTab)
+            CallHistoryScreen(
+                authRepo = authRepo,
+                contactsRepo = contactsRepo,
+                onOpenTab = navigateTab,
+                onStartCall = { chatId, isVideo -> navController.navigate("call/$chatId/$isVideo") }
+            )
         }
         composable("contacts") {
             ContactsScreen(
