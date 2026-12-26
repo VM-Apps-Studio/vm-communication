@@ -138,4 +138,9 @@
     <string name="filter_missed">मिस्ड</string>
     <string name="copy_link">लिंक कॉपी करें</string>
     <string name="link_copied">आमंत्रण लिंक कॉपी हो गया!</string>
+    <string name="filter_groups">ग्रुप्स</string>
+    <string name="filter_favourites">पसंदीदा</string>
+    <string name="action_keypad">कीपैड</string>
+    <string name="recent">हाल के</string>
+    <string name="feature_coming_soon">लाइव कॉलिंग जल्द ही जोड़ी जाएगी।</string>
 </resources>

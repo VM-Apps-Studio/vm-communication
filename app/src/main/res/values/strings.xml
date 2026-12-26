@@ -138,4 +138,9 @@
     <string name="filter_missed">Missed</string>
     <string name="copy_link">Copy Link</string>
     <string name="link_copied">Invite link copied!</string>
+    <string name="filter_groups">Groups</string>
+    <string name="filter_favourites">Favourites</string>
+    <string name="action_keypad">Keypad</string>
+    <string name="recent">Recent</string>
+    <string name="feature_coming_soon">Live calling setup is coming soon.</string>
 </resources>

@@ -10,7 +10,11 @@ import com.vmapps.communication.R
 import com.vmapps.communication.auth.AuthRepository
 import com.vmapps.communication.chat.ChatRepository
 import com.vmapps.communication.data.PreferencesManager
+import com.vmapps.communication.BuildConfig
+import com.vmapps.communication.ui.components.UpdateDialog
 import com.vmapps.communication.ui.screens.*
+import com.vmapps.communication.update.AppUpdater
+import com.vmapps.communication.update.ReleaseInfo
 
 @Composable
 fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
@@ -22,6 +26,24 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
     var pendingLoginEmail by remember { mutableStateOf("") }
     var pendingLoginBanner by remember { mutableStateOf<String?>(null) }
     val accountCreatedMsg = stringResource(R.string.account_created_sign_in)
+    var startupUpdate by remember { mutableStateOf<ReleaseInfo?>(null) }
+    var dismissedStartupCheck by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        if (!dismissedStartupCheck) {
+            AppUpdater.fetchLatestRelease().onSuccess { release ->
+                val newer = AppUpdater.isNewer(
+                    BuildConfig.VERSION_NAME,
+                    BuildConfig.VERSION_CODE,
+                    release.versionName,
+                    release.versionCode
+                )
+                if (newer && !release.apkUrl.isNullOrBlank()) {
+                    startupUpdate = release
+                }
+            }
+        }
+    }
 
     val navigateTab: (String) -> Unit = { route ->
         navController.navigate(route) {
@@ -29,6 +51,16 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
             launchSingleTop = true
             restoreState = true
         }
+    }
+
+    if (startupUpdate != null) {
+        UpdateDialog(
+            release = startupUpdate!!,
+            onDismiss = {
+                dismissedStartupCheck = true
+                startupUpdate = null
+            }
+        )
     }
 
     NavHost(navController = navController, startDestination = startDestination) {

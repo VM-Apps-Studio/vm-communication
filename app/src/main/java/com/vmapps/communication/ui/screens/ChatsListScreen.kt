@@ -1,7 +1,7 @@
 package com.vmapps.communication.ui.screens
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.PersonAdd
@@ -14,6 +14,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.vmapps.communication.R
+import com.vmapps.communication.ui.components.CompactFilterChipRow
 import com.vmapps.communication.ui.components.EmptyStateCard
 import com.vmapps.communication.ui.components.SoftTextField
 import com.vmapps.communication.ui.components.VmBottomBar
@@ -50,7 +51,7 @@ fun ChatsListScreen(
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { onOpenTab("contacts") },
-                shape = CircleShape,
+                shape = RoundedCornerShape(16.dp),
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary
             ) {
@@ -78,17 +79,20 @@ fun ChatsListScreen(
                         leadingIcon = Icons.Default.Search,
                         showClear = true
                     )
-                    com.vmapps.communication.ui.components.SegmentedControl(
+                    CompactFilterChipRow(
                         items = listOf(
                             "all" to stringResource(R.string.filter_all),
-                            "unread" to stringResource(R.string.filter_unread)
+                            "unread" to stringResource(R.string.filter_unread),
+                            "groups" to stringResource(R.string.filter_groups),
+                            "favourites" to stringResource(R.string.filter_favourites)
                         ),
-                        selectedItem = selectedFilter,
-                        onItemSelected = { selectedFilter = it }
+                        selectedKey = selectedFilter,
+                        onSelect = { selectedFilter = it },
+                        modifier = Modifier.padding(bottom = 4.dp)
                     )
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
             Box(
                 modifier = Modifier
