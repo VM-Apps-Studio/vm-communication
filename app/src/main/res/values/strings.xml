@@ -156,7 +156,7 @@
     <string name="guide_step1_title">1. Sign In &amp; Choose Your @handle</string>
     <string name="guide_step1_desc">Sign in with Google or Email &amp; Password. On your first login, pick a Display Name and a unique @handle (like @rahul) so friends can find you without a phone number. Switch between English and Hindi anytime using the EN | HI toggle.</string>
     <string name="guide_step2_title">2. Add Friends &amp; Share Your QR</string>
-    <string name="guide_step2_desc">Open the Contacts tab, search a friend's @handle, and send a request. Once they tap Accept, they appear in your list. Incoming requests appear at the top so you can Accept or Decline. Tap the QR icon in Settings to share your own @handle easily.</string>
+    <string name="guide_step2_desc">Open the Contacts tab, search a friend\'s @handle, and send a request. Once they tap Accept, they appear in your list. Incoming requests appear at the top so you can Accept or Decline. Tap the QR icon in Settings to share your own @handle easily.</string>
     <string name="guide_step3_title">3. Start Chatting</string>
     <string name="guide_step3_desc">Tap any friend in Contacts to open a chat. All your conversations stay organized in the Chats tab, and you can use the search bar at the top to find any chat quickly. Long-press a message to react, reply, or delete.</string>
     <string name="guide_step4_title">4. Audio &amp; Video Calling</string>
