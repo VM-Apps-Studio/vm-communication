@@ -41,6 +41,7 @@ import com.vmapps.communication.R
 import com.vmapps.communication.auth.AuthRepository
 import com.vmapps.communication.chat.QrCodeGenerator
 import com.vmapps.communication.data.ContactsRepository
+import com.vmapps.communication.data.ContactEntry
 import com.vmapps.communication.data.UserProfile
 import com.vmapps.communication.ui.components.EmptyStateCard
 import com.vmapps.communication.ui.components.SettingsGroupCard
@@ -333,33 +334,23 @@ fun ContactsScreen(
             }
 
             if (blockedUsers.isNotEmpty()) {
-                item {
-                    Text(
-                        text = stringResource(R.string.blocked_users),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 8.dp)
-                    )
-                }
-                item {
-                    SettingsGroupCard {
-                        blockedUsers.forEachIndexed { idx, entry ->
-                            if (idx > 0) HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(entry.name.ifBlank { "@${entry.handle}" }, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                    if (entry.handle.isNotBlank()) Text("@${entry.handle}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                TextButton(onClick = { scope.launch { contactsRepo.unblockUser(entry.otherUid) } }) {
-                                    Text(stringResource(R.string.unblock))
-                                }
+                SettingsSectionHeader(stringResource(R.string.blocked_users))
+                SettingsGroupCard {
+                    blockedUsers.forEachIndexed { idx, entry ->
+                        if (idx > 0) HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(entry.name.ifBlank { "@${entry.handle}" }, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                if (entry.handle.isNotBlank()) Text("@${entry.handle}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            TextButton(onClick = { scope.launch { contactsRepo.unblockUser(entry.otherUid) } }) {
+                                Text(stringResource(R.string.unblock))
                             }
                         }
                     }
@@ -368,8 +359,7 @@ fun ContactsScreen(
         }
     }
 
-    if (blockTarget != null) {
-        val target = blockTarget!!
+    blockTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { blockTarget = null },
             containerColor = MaterialTheme.colorScheme.surface,
