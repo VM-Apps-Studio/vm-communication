@@ -497,52 +497,10 @@ private fun HeroPill(icon: ImageVector, label: String) {
     }
 }
 
-private fun resolveWebClientId(activity: Activity, fallback: String): String {
-    val resId = activity.resources.getIdentifier("default_web_client_id", "string", activity.packageName)
-    if (resId != 0) {
-        val fromRes = runCatching { activity.getString(resId) }.getOrNull()
-        if (!fromRes.isNullOrBlank()) return fromRes
-    }
-    return fallback
-}
-
 suspend fun launchGoogleSignIn(
     activity: Activity,
     authRepo: AuthRepository,
     webClientId: String
-): Result<Unit> = runCatching {
-    val effectiveClientId = resolveWebClientId(activity, webClientId)
-    val cm = CredentialManager.create(activity)
-    val primaryOption = GetSignInWithGoogleOption.Builder(effectiveClientId).build()
-    val primaryReq = GetCredentialRequest.Builder()
-        .addCredentialOption(primaryOption)
-        .build()
-
-    val cmResult = runCatching {
-        val resp = try {
-            cm.getCredential(activity, primaryReq)
-        } catch (e: NoCredentialException) {
-            val fallbackOption = GetGoogleIdOption.Builder()
-                .setFilterByAuthorizedAccounts(false)
-                .setAutoSelectEnabled(false)
-                .setServerClientId(effectiveClientId)
-                .build()
-            val fallbackReq = GetCredentialRequest.Builder()
-                .addCredentialOption(fallbackOption)
-                .build()
-            cm.getCredential(activity, fallbackReq)
-        }
-        GoogleIdTokenCredential.createFrom(resp.credential.data).idToken
-    }
-
-    if (cmResult.isSuccess) {
-        authRepo.signInWithGoogle(cmResult.getOrThrow()).getOrThrow()
-    } else {
-        val err = cmResult.exceptionOrNull()
-        if (err is GetCredentialCancellationException) {
-            throw err
-        }
-        // Fallback to Firebase OAuthProvider("google.com") which bypasses Credential Manager [16] errors
-        authRepo.signInWithGoogleOAuth(activity).getOrThrow()
-    }
+): Result<Unit> {
+    return authRepo.signInWithGoogleOAuth(activity)
 }
