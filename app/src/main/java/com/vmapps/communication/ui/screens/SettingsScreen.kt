@@ -47,7 +47,7 @@ fun SettingsScreen(
     onSignedOut: () -> Unit
 ) {
     val isDark by prefs.darkModeFlow.collectAsState(initial = false)
-    val lang by prefs.languageFlow.collectAsState(initial = "hi")
+    val lang by prefs.languageFlow.collectAsState(initial = "en")
     val accentTheme by prefs.accentThemeFlow.collectAsState(initial = "teal")
     val scope = rememberCoroutineScope()
 
@@ -55,7 +55,6 @@ fun SettingsScreen(
     var profileName by remember { mutableStateOf(currentUser?.displayName.orEmpty()) }
     var profileHandle by remember { mutableStateOf("") }
     var showQrDialog by remember { mutableStateOf(false) }
-    var showLangDialog by remember { mutableStateOf(false) }
     var showSignOutConfirm by remember { mutableStateOf(false) }
 
     var checkingUpdate by remember { mutableStateOf(false) }
@@ -186,8 +185,16 @@ fun SettingsScreen(
                     icon = Icons.Default.Translate,
                     title = stringResource(R.string.language),
                     subtitle = langLabel,
-                    onClick = { showLangDialog = true },
-                    trailing = { Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    onClick = {
+                        val next = if (lang == "en") "hi" else "en"
+                        scope.launch { prefs.setLanguage(next) }
+                    },
+                    trailing = {
+                        LanguageTogglePill(
+                            selectedLang = lang,
+                            onSelect = { selected -> scope.launch { prefs.setLanguage(selected) } }
+                        )
+                    }
                 )
             }
 
@@ -263,33 +270,6 @@ fun SettingsScreen(
                 )
             }
         }
-    }
-
-    if (showLangDialog) {
-        AlertDialog(
-            onDismissRequest = { showLangDialog = false },
-            containerColor = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(24.dp),
-            title = { Text(stringResource(R.string.language), style = MaterialTheme.typography.titleMedium) },
-            text = {
-                SegmentedControl(
-                    items = listOf(
-                        "hi" to stringResource(R.string.hindi),
-                        "en" to stringResource(R.string.english)
-                    ),
-                    selectedItem = lang,
-                    onItemSelected = { selected ->
-                        scope.launch { prefs.setLanguage(selected) }
-                        showLangDialog = false
-                    }
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { showLangDialog = false }) {
-                    Text(stringResource(R.string.close))
-                }
-            }
-        )
     }
 
     if (showQrDialog && profileHandle.isNotBlank()) {

@@ -25,7 +25,7 @@ class MainActivity : ComponentActivity() {
             val isDark by prefs.darkModeFlow.collectAsState(initial = false)
             val isAmoled by prefs.amoledBlackFlow.collectAsState(initial = false)
             val accentTheme by prefs.accentThemeFlow.collectAsState(initial = "teal")
-            val lang by prefs.languageFlow.collectAsState(initial = "hi")
+            val lang by prefs.languageFlow.collectAsState(initial = "en")
 
             val baseContext = LocalContext.current
             val localizedContext = remember(lang) {

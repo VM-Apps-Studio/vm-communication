@@ -21,7 +21,7 @@ class PreferencesManager(private val context: Context) {
     val darkModeFlow: Flow<Boolean> = context.dataStore.data.map { it[darkModeKey] ?: false }
     val amoledBlackFlow: Flow<Boolean> = context.dataStore.data.map { it[amoledBlackKey] ?: false }
     val accentThemeFlow: Flow<String> = context.dataStore.data.map { it[accentThemeKey] ?: "teal" }
-    val languageFlow: Flow<String> = context.dataStore.data.map { it[languageKey] ?: "hi" }
+    val languageFlow: Flow<String> = context.dataStore.data.map { it[languageKey] ?: "en" }
     val hideLastSeenFlow: Flow<Boolean> = context.dataStore.data.map { it[hideLastSeenKey] ?: false }
     val hideReadReceiptsFlow: Flow<Boolean> = context.dataStore.data.map { it[hideReadReceiptsKey] ?: false }
 

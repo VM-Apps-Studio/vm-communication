@@ -69,6 +69,7 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
         composable("login") {
             LoginScreen(
                 activity = activity,
+                prefs = prefs,
                 authRepo = authRepo,
                 initialEmail = pendingLoginEmail,
                 infoBanner = pendingLoginBanner,

@@ -2,6 +2,11 @@ package com.vmapps.communication.ui.screens
 
 import android.app.Activity
 import androidx.activity.ComponentActivity
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -15,6 +20,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockReset
@@ -45,6 +51,7 @@ import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.vmapps.communication.R
 import com.vmapps.communication.auth.AuthRepository
+import com.vmapps.communication.data.PreferencesManager
 import com.vmapps.communication.ui.components.SoftTextField
 import com.vmapps.communication.ui.components.TonalIconBadge
 import kotlinx.coroutines.launch
@@ -68,6 +75,7 @@ fun LoginScreen(
     var bannerMsg by remember(infoBanner) { mutableStateOf(infoBanner) }
     var showResetDialog by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val lang by prefs.languageFlow.collectAsState(initial = "en")
     val focusManager = LocalFocusManager.current
 
     val enterValidEmail = stringResource(R.string.enter_valid_email)
@@ -89,7 +97,7 @@ fun LoginScreen(
                             val profile = authRepo.fetchMyProfile().getOrNull()
                             onSignedIn(profile == null || profile.handle.isBlank())
                         }
-                        .onFailure { errorMsg = it.localizedMessage ?: "Sign in failed" }
+                        .onFailure { errorMsg = friendlyAuthError(it, lang) }
                     loading = false
                 }
             }
@@ -123,9 +131,19 @@ fun LoginScreen(
                 .navigationBarsPadding()
                 .imePadding()
                 .padding(horizontal = 22.dp, vertical = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
-            Spacer(Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                LanguageTogglePill(
+                    selectedLang = lang,
+                    onSelect = { selected -> scope.launch { prefs.setLanguage(selected) } }
+                )
+            }
+            Spacer(Modifier.height(10.dp))
 
             // Glowing brand hero badge
             Box(
@@ -210,7 +228,7 @@ fun LoginScreen(
 
                     SoftTextField(
                         value = email,
-                        onValueChange = { email = it },
+                        onValueChange = { email = it; if (errorMsg != null) errorMsg = null },
                         placeholder = stringResource(R.string.email),
                         leadingIcon = Icons.Default.Email,
                         keyboardType = KeyboardType.Email,
@@ -220,7 +238,7 @@ fun LoginScreen(
                     )
                     SoftTextField(
                         value = password,
-                        onValueChange = { password = it },
+                        onValueChange = { password = it; if (errorMsg != null) errorMsg = null },
                         placeholder = stringResource(R.string.password),
                         leadingIcon = Icons.Default.Lock,
                         isPassword = true,
@@ -235,7 +253,8 @@ fun LoginScreen(
                     ) {
                         TextButton(
                             onClick = { showResetDialog = true },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                            modifier = Modifier.height(30.dp)
                         ) {
                             Text(
                                 text = stringResource(R.string.forgot_password),
@@ -245,18 +264,40 @@ fun LoginScreen(
                         }
                     }
 
-                    if (errorMsg != null) {
+                    AnimatedVisibility(
+                        visible = errorMsg != null,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
+                    ) {
                         Surface(
                             color = MaterialTheme.colorScheme.errorContainer,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
-                                text = errorMsg!!,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = errorMsg.orEmpty(),
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(
+                                    onClick = { errorMsg = null },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = stringResource(R.string.close),
+                                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -330,7 +371,7 @@ fun LoginScreen(
                                     val profile = authRepo.fetchMyProfile().getOrNull()
                                     onSignedIn(profile == null || profile.handle.isBlank())
                                 }
-                                .onFailure { errorMsg = it.localizedMessage ?: "Google sign-in failed" }
+                                .onFailure { errorMsg = friendlyAuthError(it, lang) }
                             loading = false
                         }
                     }
@@ -494,6 +535,24 @@ private fun HeroPill(icon: ImageVector, label: String) {
                 fontWeight = FontWeight.Medium
             )
         }
+    }
+}
+
+private fun friendlyAuthError(raw: Throwable?, lang: String): String {
+    val msg = raw?.localizedMessage.orEmpty().lowercase()
+    val isHi = lang == "hi"
+    return when {
+        "network" in msg || "unable to resolve" in msg || "timeout" in msg ->
+            if (isHi) "इंटरनेट कनेक्शन जाँचकर फिर कोशिश करें।" else "Please check your internet connection and try again."
+        "password" in msg || "credential" in msg || "user-not-found" in msg || "invalid" in msg ->
+            if (isHi) "ईमेल या पासवर्ड सही नहीं है।" else "Incorrect email or password."
+        "certificate hash" in msg || "reauth" in msg || "16" in msg ->
+            if (isHi) "Google साइन-इन अभी पूरा नहीं हो सका। कृपया फिर कोशिश करें।" else "Google sign-in couldn't be completed right now. Please try again."
+        "cancel" in msg ->
+            if (isHi) "साइन-इन रद्द कर दिया गया।" else "Sign-in was cancelled."
+        else ->
+            raw?.localizedMessage?.takeIf { it.isNotBlank() }
+                ?: if (isHi) "साइन-इन पूरा नहीं हो सका।" else "Sign-in failed. Please try again."
     }
 }
 
