@@ -52,6 +52,7 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.vmapps.communication.R
 import com.vmapps.communication.auth.AuthRepository
 import com.vmapps.communication.data.PreferencesManager
+import com.vmapps.communication.ui.components.LanguageTogglePill
 import com.vmapps.communication.ui.components.SoftTextField
 import com.vmapps.communication.ui.components.TonalIconBadge
 import kotlinx.coroutines.launch
@@ -61,6 +62,7 @@ private const val GOOGLE_WEB_CLIENT_ID =
 
 @Composable
 fun LoginScreen(
+    prefs: PreferencesManager,
     activity: ComponentActivity,
     authRepo: AuthRepository,
     initialEmail: String = "",
