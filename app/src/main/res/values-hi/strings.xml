@@ -106,16 +106,13 @@
     <string name="filter_missed">मिस्ड</string>
     <string name="copy_link">लिंक कॉपी करें</string>
     <string name="link_copied">आमंत्रण लिंक कॉपी हो गया!</string>
-    <string name="filter_groups">ग्रुप्स</string>
-    <string name="filter_favourites">पसंदीदा</string>
-    <string name="action_keypad">कीपैड</string>
     <string name="recent">हाल के</string>
     <string name="help_guide">यूज़र गाइड और सहायता</string>
     <string name="help_guide_sub">नए यूज़र के लिए आसान स्टेप-बाय-स्टेप गाइड</string>
 <string name="privacy_sub">लास्ट-सीन और रीड रसीद</string>
     <string name="my_contacts">मेरे संपर्क</string>
     <string name="no_contacts_yet">अभी कोई संपर्क नहीं है। जुड़ने के लिए ऊपर किसी दोस्त का @handle खोजें।</string>
-    <string name="search_handle">हैंडल से खोजें (जैसे kkm)</string>
+    <string name="search_handle">@handle खोजें</string>
     <string name="search_btn">खोजें</string>
     <string name="user_not_found">इस हैंडल से कोई यूज़र नहीं मिला।</string>
     <string name="cannot_add_self">आप स्वयं को नहीं जोड़ सकते।</string>
@@ -247,4 +244,10 @@
     <string name="request_pending">प्रतीक्षा में</string>
     <string name="already_added">जुड़े हुए</string>
     <string name="call_calling">कॉल लग रही है…</string>
+    <string name="new_chat">नई चैट</string>
+    <string name="new_call">नई कॉल</string>
+    <string name="add_by_handle">@handle से दोस्त जोड़ें</string>
+    <string name="date_today">आज</string>
+    <string name="date_yesterday">कल</string>
+    <string name="more_options">अन्य विकल्प</string>
 </resources>

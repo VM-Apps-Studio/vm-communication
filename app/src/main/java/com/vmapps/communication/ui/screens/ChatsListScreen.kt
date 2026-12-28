@@ -8,10 +8,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddComment
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
@@ -20,9 +22,9 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,6 +67,7 @@ fun ChatsListScreen(
     var selectedChatIds by remember { mutableStateOf(setOf<String>()) }
     var selectionMode by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showNewChatSheet by remember { mutableStateOf(false) }
     val deleteFailedMsg = stringResource(R.string.delete_failed)
     val deletedMsg = stringResource(R.string.deleted_count)
 
@@ -89,8 +92,8 @@ fun ChatsListScreen(
         contactsRepo.observeMyContacts()
     }.collectAsState(initial = emptyList())
 
-    val peerUids = remember(rawChats, currentUid) {
-        rawChats.mapNotNull { c -> c.members.firstOrNull { it != currentUid } }.distinct()
+    val peerUids = remember(rawChats, contacts, currentUid) {
+        (rawChats.mapNotNull { c -> c.members.firstOrNull { it != currentUid } } + contacts.map { it.otherUid }).distinct()
     }
     val presenceManager = remember { PresenceManager() }
     val onlineMap by remember(peerUids, refreshTick) {
@@ -108,13 +111,16 @@ fun ChatsListScreen(
         val q = searchQuery.trim().lowercase()
         rawChats.filter { chat ->
             val otherUid = chat.members.firstOrNull { it != currentUid }
-            val resolvedTitle = otherUid?.let { id -> peerProfiles[id]?.name?.takeIf { it.isNotBlank() } ?: peerProfiles[id]?.handle?.takeIf { it.isNotBlank() }?.let { "@$it" } ?: contactNameMap[id] } ?: chat.title
+            val resolvedTitle = otherUid?.let { id ->
+                peerProfiles[id]?.name?.takeIf { it.isNotBlank() }
+                    ?: peerProfiles[id]?.handle?.takeIf { it.isNotBlank() }?.let { "@$it" }
+                    ?: contactNameMap[id]
+            } ?: chat.title
             val matchesQuery = q.isEmpty() ||
                 resolvedTitle.lowercase().contains(q) ||
                 chat.lastMessage.lowercase().contains(q)
             val matchesFilter = when (selectedFilter) {
                 "unread" -> chat.unreadCount > 0
-                "groups" -> chat.members.size > 2
                 else -> true
             }
             matchesQuery && matchesFilter
@@ -206,13 +212,13 @@ fun ChatsListScreen(
         floatingActionButton = {
             if (!selectionMode) {
                 FloatingActionButton(
-                    onClick = { onOpenTab("contacts") },
-                    shape = RoundedCornerShape(14.dp),
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 2.dp)
+                    onClick = { showNewChatSheet = true },
+                    shape = RoundedCornerShape(16.dp),
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 3.dp)
                 ) {
-                    Icon(Icons.Default.PersonAdd, contentDescription = stringResource(R.string.add_contact))
+                    Icon(Icons.Default.AddComment, contentDescription = stringResource(R.string.new_chat))
                 }
             }
         }
@@ -240,8 +246,7 @@ fun ChatsListScreen(
                     CompactFilterChipRow(
                         items = listOf(
                             "all" to stringResource(R.string.filter_all),
-                            "unread" to stringResource(R.string.filter_unread),
-                            "groups" to stringResource(R.string.filter_groups)
+                            "unread" to stringResource(R.string.filter_unread)
                         ),
                         selectedKey = selectedFilter,
                         onSelect = { selectedFilter = it },
@@ -298,15 +303,17 @@ fun ChatsListScreen(
                             icon = Icons.Default.ChatBubbleOutline,
                             title = stringResource(R.string.no_chats_title),
                             subtitle = stringResource(R.string.no_chats_yet),
-                            actionLabel = stringResource(R.string.add_contact),
-                            actionIcon = Icons.Default.PersonAdd,
-                            onAction = { onOpenTab("contacts") }
+                            actionLabel = if (contacts.isNotEmpty()) stringResource(R.string.new_chat) else stringResource(R.string.add_contact),
+                            actionIcon = if (contacts.isNotEmpty()) Icons.Default.AddComment else Icons.Default.PersonAdd,
+                            onAction = {
+                                if (contacts.isNotEmpty()) showNewChatSheet = true else onOpenTab("contacts")
+                            }
                         )
                     }
                 } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(vertical = 6.dp)
+                        contentPadding = PaddingValues(top = 6.dp, bottom = 88.dp)
                     ) {
                         itemsIndexed(displayedChats, key = { _, c -> c.id }) { idx, chat ->
                             val otherUid = chat.members.firstOrNull { it != currentUid }
@@ -326,26 +333,155 @@ fun ChatsListScreen(
                                 unreadCount = chat.unreadCount,
                                 selectionMode = selectionMode,
                                 isSelected = isSelected,
-                            onClick = {
-                                if (selectionMode) {
-                                    selectedChatIds = if (isSelected) selectedChatIds - chat.id else selectedChatIds + chat.id
-                                } else {
-                                    onOpenChat(chat.id)
+                                onClick = {
+                                    if (selectionMode) {
+                                        selectedChatIds = if (isSelected) selectedChatIds - chat.id else selectedChatIds + chat.id
+                                    } else {
+                                        onOpenChat(chat.id)
+                                    }
+                                },
+                                onLongClick = {
+                                    selectionMode = true
+                                    selectedChatIds = selectedChatIds + chat.id
                                 }
-                            },
-                            onLongClick = {
-                                selectionMode = true
-                                selectedChatIds = selectedChatIds + chat.id
-                            }
-                        )
-                        if (idx < displayedChats.lastIndex) {
-                            HorizontalDivider(
-                                modifier = Modifier.padding(start = 74.dp, end = 16.dp),
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
                             )
+                            if (idx < displayedChats.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(start = 76.dp, end = 16.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)
+                                )
+                            }
                         }
                     }
                 }
+            }
+        }
+    }
+
+    if (showNewChatSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showNewChatSheet = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.new_chat),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+                )
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            showNewChatSheet = false
+                            onOpenTab("contacts")
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Default.PersonAdd,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.add_by_handle),
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+                if (contacts.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.no_contacts_yet),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 12.dp)
+                    )
+                } else {
+                    Text(
+                        text = stringResource(R.string.my_contacts),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 4.dp, top = 6.dp)
+                    )
+                    LazyColumn(
+                        modifier = Modifier.heightIn(max = 320.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        items(contacts, key = { it.otherUid }) { entry ->
+                            val livePeer = peerProfiles[entry.otherUid]
+                            val displayName = livePeer?.name?.takeIf { it.isNotBlank() } ?: entry.name.ifBlank { "@${entry.handle}" }
+                            val displayHandle = livePeer?.handle?.takeIf { it.isNotBlank() } ?: entry.handle
+                            val displayPhoto = livePeer?.photoUrl.orEmpty()
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        showNewChatSheet = false
+                                        scope.launch {
+                                            contactsRepo.openOrCreateDirectChat(entry.otherUid, displayName)
+                                                .onSuccess { chatId -> onOpenChat(chatId) }
+                                        }
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                ProfileAvatar(
+                                    photoUrl = displayPhoto,
+                                    size = 42.dp,
+                                    isOnline = onlineMap[entry.otherUid] ?: false
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = displayName,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (displayHandle.isNotBlank()) {
+                                        Text(
+                                            text = "@$displayHandle",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Icon(
+                                    imageVector = Icons.Default.ChatBubbleOutline,
+                                    contentDescription = stringResource(R.string.open_chat),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -435,29 +571,43 @@ private fun ChatListRow(
             )
         }
         if (photoUrl.startsWith("data:image/")) {
-            ProfileAvatar(photoUrl = photoUrl, size = 46.dp, isOnline = isOnline)
+            ProfileAvatar(photoUrl = photoUrl, size = 48.dp, isOnline = isOnline)
         } else {
-            Box(
-                modifier = Modifier
-                    .size(46.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                val initial = title.trim().firstOrNull()?.uppercaseChar()?.toString()
-                if (initial != null && initial.first().isLetterOrDigit()) {
-                    Text(
-                        text = initial,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Default.Person,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(22.dp)
+            Box(modifier = Modifier.size(48.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val initial = title.trim().firstOrNull()?.uppercaseChar()?.toString()
+                    if (initial != null && initial.first().isLetterOrDigit()) {
+                        Text(
+                            text = initial,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.Person,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+                if (isOnline) {
+                    Box(
+                        modifier = Modifier
+                            .size(13.dp)
+                            .align(Alignment.BottomEnd)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.background)
+                            .padding(2.dp)
+                            .clip(CircleShape)
+                            .background(androidx.compose.ui.graphics.Color(0xFF22C55E))
                     )
                 }
             }
@@ -481,7 +631,7 @@ private fun ChatListRow(
                 Text(
                     text = formatChatTimestamp(updatedAt),
                     style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (hasUnread) FontWeight.SemiBold else FontWeight.Normal,
+                    fontWeight = if (hasUnread) FontWeight.Bold else FontWeight.Normal,
                     color = if (hasUnread) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -493,7 +643,7 @@ private fun ChatListRow(
                 Text(
                     text = lastMessage.ifBlank { stringResource(R.string.type_message) },
                     style = MaterialTheme.typography.bodySmall,
-                    fontWeight = if (hasUnread) FontWeight.Medium else FontWeight.Normal,
+                    fontWeight = if (hasUnread) FontWeight.SemiBold else FontWeight.Normal,
                     color = if (hasUnread) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

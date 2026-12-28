@@ -106,16 +106,13 @@
     <string name="filter_missed">Missed</string>
     <string name="copy_link">Copy Link</string>
     <string name="link_copied">Invite link copied!</string>
-    <string name="filter_groups">Groups</string>
-    <string name="filter_favourites">Favourites</string>
-    <string name="action_keypad">Keypad</string>
     <string name="recent">Recent</string>
     <string name="help_guide">Help &amp; User Guide</string>
     <string name="help_guide_sub">Step-by-step quick guide for new users</string>
 <string name="privacy_sub">Last seen &amp; read receipts</string>
     <string name="my_contacts">My Contacts</string>
     <string name="no_contacts_yet">No contacts yet. Search a friend by @handle above to connect.</string>
-    <string name="search_handle">Find by handle (e.g. kkm)</string>
+    <string name="search_handle">Search @handle</string>
     <string name="search_btn">Find</string>
     <string name="user_not_found">No user found with this handle.</string>
     <string name="cannot_add_self">You cannot add yourself.</string>
@@ -247,4 +244,10 @@
     <string name="request_pending">Pending</string>
     <string name="already_added">Added</string>
     <string name="call_calling">Calling…</string>
+    <string name="new_chat">New Chat</string>
+    <string name="new_call">New Call</string>
+    <string name="add_by_handle">Add friend by @handle</string>
+    <string name="date_today">Today</string>
+    <string name="date_yesterday">Yesterday</string>
+    <string name="more_options">More options</string>
 </resources>

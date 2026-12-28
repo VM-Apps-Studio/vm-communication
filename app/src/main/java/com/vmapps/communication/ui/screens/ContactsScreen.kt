@@ -13,7 +13,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
@@ -68,7 +71,8 @@ fun ContactsScreen(
     authRepo: AuthRepository,
     contactsRepo: ContactsRepository,
     onOpenTab: (String) -> Unit,
-    onOpenChat: (chatId: String) -> Unit
+    onOpenChat: (chatId: String) -> Unit,
+    onStartCall: (chatId: String, isVideo: Boolean) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -533,28 +537,81 @@ fun ContactsScreen(
                                     if (displayHandle.isNotBlank()) Text("@$displayHandle", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 if (!selectionMode) {
-                                    Icon(Icons.Default.ChatBubbleOutline, contentDescription = stringResource(R.string.open_chat), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                    val myUid = authRepo.currentUser?.uid.orEmpty()
+                                    val directChatId = if (myUid.isNotBlank() && entry.otherUid.isNotBlank()) {
+                                        listOf(myUid, entry.otherUid).sorted().joinToString("_")
+                                    } else ""
+                                    var rowMenuExpanded by remember(entry.otherUid) { mutableStateOf(false) }
                                     IconButton(
-                                        onClick = { blockTarget = entry },
-                                        modifier = Modifier.size(32.dp)
+                                        onClick = {
+                                            if (directChatId.isNotBlank()) onStartCall(directChatId, false)
+                                        },
+                                        modifier = Modifier.size(34.dp)
                                     ) {
                                         Icon(
-                                            Icons.Default.Block,
-                                            contentDescription = stringResource(R.string.block),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(18.dp)
+                                            Icons.Default.Call,
+                                            contentDescription = stringResource(R.string.audio_call),
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(19.dp)
                                         )
                                     }
                                     IconButton(
-                                        onClick = { pendingDeleteUids = listOf(entry.otherUid) },
-                                        modifier = Modifier.size(32.dp)
+                                        onClick = {
+                                            if (directChatId.isNotBlank()) onStartCall(directChatId, true)
+                                        },
+                                        modifier = Modifier.size(34.dp)
                                     ) {
                                         Icon(
-                                            Icons.Default.DeleteOutline,
-                                            contentDescription = stringResource(R.string.delete),
-                                            tint = MaterialTheme.colorScheme.error.copy(alpha = 0.85f),
-                                            modifier = Modifier.size(19.dp)
+                                            Icons.Default.Videocam,
+                                            contentDescription = stringResource(R.string.video_call),
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp)
                                         )
+                                    }
+                                    Box {
+                                        IconButton(
+                                            onClick = { rowMenuExpanded = true },
+                                            modifier = Modifier.size(32.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Default.MoreVert,
+                                                contentDescription = stringResource(R.string.more_options),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(19.dp)
+                                            )
+                                        }
+                                        DropdownMenu(
+                                            expanded = rowMenuExpanded,
+                                            onDismissRequest = { rowMenuExpanded = false }
+                                        ) {
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.open_chat)) },
+                                                leadingIcon = { Icon(Icons.Default.ChatBubbleOutline, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                                onClick = {
+                                                    rowMenuExpanded = false
+                                                    scope.launch {
+                                                        contactsRepo.openOrCreateDirectChat(entry.otherUid, displayName)
+                                                            .onSuccess { chatId -> onOpenChat(chatId) }
+                                                    }
+                                                }
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.block)) },
+                                                leadingIcon = { Icon(Icons.Default.Block, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                                onClick = {
+                                                    rowMenuExpanded = false
+                                                    blockTarget = entry
+                                                }
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) },
+                                                leadingIcon = { Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp)) },
+                                                onClick = {
+                                                    rowMenuExpanded = false
+                                                    pendingDeleteUids = listOf(entry.otherUid)
+                                                }
+                                            )
+                                        }
                                     }
                                 }
                             }

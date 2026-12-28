@@ -296,6 +296,8 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
         }
         composable("contacts") {
             val chatRestricted = stringResource(R.string.feature_restricted_chat)
+            val callRestricted = stringResource(R.string.feature_restricted_call)
+            val videoRestricted = stringResource(R.string.feature_restricted_video)
             ContactsScreen(
                 authRepo = authRepo,
                 contactsRepo = contactsRepo,
@@ -305,6 +307,16 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
                         Toast.makeText(activity, chatRestricted, Toast.LENGTH_SHORT).show()
                     } else {
                         navController.navigate("chat/$chatId")
+                    }
+                },
+                onStartCall = { chatId, isVideo ->
+                    val blocked = !isAdmin && myProfile != null && (
+                        if (isVideo) myProfile?.allowVideo == false else myProfile?.allowCall == false
+                    )
+                    if (blocked) {
+                        Toast.makeText(activity, if (isVideo) videoRestricted else callRestricted, Toast.LENGTH_SHORT).show()
+                    } else {
+                        navController.navigate("call/$chatId/$isVideo")
                     }
                 }
             )

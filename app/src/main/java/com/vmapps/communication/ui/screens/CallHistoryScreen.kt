@@ -1,13 +1,13 @@
 package com.vmapps.communication.ui.screens
 
 import android.widget.Toast
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -15,24 +15,22 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallMade
 import androidx.compose.material.icons.automirrored.filled.CallMissed
 import androidx.compose.material.icons.automirrored.filled.CallReceived
+import androidx.compose.material.icons.filled.AddIcCall
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Dialpad
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SelectAll
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -42,7 +40,6 @@ import com.vmapps.communication.R
 import com.vmapps.communication.auth.AuthRepository
 import com.vmapps.communication.call.CallHistoryEntry
 import com.vmapps.communication.call.CallSignalingRepository
-import com.vmapps.communication.data.ContactEntry
 import com.vmapps.communication.data.ContactsRepository
 import com.vmapps.communication.ui.components.CompactFilterChipRow
 import com.vmapps.communication.ui.components.EmptyStateCard
@@ -67,7 +64,7 @@ fun CallHistoryScreen(
     val scope = rememberCoroutineScope()
     val signalingRepo = remember { CallSignalingRepository() }
     var filter by remember { mutableStateOf("all") }
-    var pickerIsVideo by remember { mutableStateOf<Boolean?>(null) }
+    var showNewCallSheet by remember { mutableStateOf(false) }
     val contacts by contactsRepo.observeMyContacts().collectAsState(initial = emptyList())
     val myUid = authRepo.currentUser?.uid.orEmpty()
 
@@ -89,7 +86,9 @@ fun CallHistoryScreen(
         signalingRepo.observeCallHistory(myUid)
     }.collectAsState(initial = emptyList())
 
-    val peerUids = remember(rawCalls) { rawCalls.map { it.peerUid }.filter { it.isNotBlank() }.distinct() }
+    val peerUids = remember(rawCalls, contacts) {
+        (rawCalls.map { it.peerUid } + contacts.map { it.otherUid }).filter { it.isNotBlank() }.distinct()
+    }
     val peerProfiles by remember(peerUids, refreshTick) {
         contactsRepo.observeUserProfiles(peerUids)
     }.collectAsState(initial = emptyMap())
@@ -198,13 +197,13 @@ fun CallHistoryScreen(
         floatingActionButton = {
             if (!selectionMode) {
                 FloatingActionButton(
-                    onClick = { pickerIsVideo = false },
-                    shape = RoundedCornerShape(14.dp),
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 2.dp)
+                    onClick = { showNewCallSheet = true },
+                    shape = RoundedCornerShape(16.dp),
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 3.dp)
                 ) {
-                    Icon(Icons.Default.Call, contentDescription = stringResource(R.string.audio_call))
+                    Icon(Icons.Default.AddIcCall, contentDescription = stringResource(R.string.new_call))
                 }
             }
         }
@@ -214,57 +213,31 @@ fun CallHistoryScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            if (!selectionMode) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 14.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        CallQuickAction(Icons.Default.Call, stringResource(R.string.audio_call)) {
-                            pickerIsVideo = false
-                        }
-                        CallQuickAction(Icons.Default.Videocam, stringResource(R.string.video_call)) {
-                            pickerIsVideo = true
-                        }
-                        CallQuickAction(Icons.Default.Dialpad, stringResource(R.string.action_keypad)) {
-                            onOpenTab("contacts")
-                        }
-                        CallQuickAction(Icons.Default.FavoriteBorder, stringResource(R.string.filter_favourites)) {
-                            onOpenTab("contacts")
-                        }
-                    }
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
-                    text = stringResource(R.string.recent),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.recent),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    CompactFilterChipRow(
+                        items = listOf(
+                            "all" to stringResource(R.string.filter_all),
+                            "missed" to stringResource(R.string.filter_missed)
+                        ),
+                        selectedKey = filter,
+                        onSelect = { filter = it }
+                    )
+                }
             }
-            CompactFilterChipRow(
-                items = listOf(
-                    "all" to stringResource(R.string.filter_all),
-                    "missed" to stringResource(R.string.filter_missed)
-                ),
-                selectedKey = filter,
-                onSelect = { filter = it },
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
             PullToRefreshBox(
                 isRefreshing = isRefreshing,
@@ -273,56 +246,61 @@ fun CallHistoryScreen(
                     .weight(1f)
                     .fillMaxWidth()
             ) {
-            if (displayedCalls.isEmpty()) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    EmptyStateCard(
-                        icon = Icons.Default.Call,
-                        title = stringResource(R.string.no_calls_title),
-                        subtitle = stringResource(R.string.calling_coming_soon)
-                    )
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(vertical = 8.dp)
-                ) {
-                    itemsIndexed(displayedCalls, key = { _, c -> c.callId }) { idx, entry ->
-                        val livePeer = peerProfiles[entry.peerUid]
-                        val resolvedName = livePeer?.name?.takeIf { it.isNotBlank() }
-                            ?: contactNameMap[entry.peerUid]
-                            ?: entry.peerName.ifBlank { stringResource(R.string.calls) }
-                        val isSelected = entry.callId in selectedIds
-                        CallHistoryRow(
-                            entry = entry,
-                            displayName = resolvedName,
-                            photoUrl = livePeer?.photoUrl.orEmpty(),
-                            selectionMode = selectionMode,
-                            isSelected = isSelected,
-                            onClick = {
-                                if (selectionMode) {
-                                    selectedIds = if (isSelected) selectedIds - entry.callId else selectedIds + entry.callId
-                                } else if (entry.chatId.isNotBlank()) {
-                                    onStartCall(entry.chatId, entry.isVideo)
-                                }
-                            },
-                            onLongClick = {
-                                selectionMode = true
-                                selectedIds = selectedIds + entry.callId
-                            },
-                            onDeleteSingle = { pendingDeleteIds = listOf(entry.callId) }
+                if (displayedCalls.isEmpty()) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        EmptyStateCard(
+                            icon = Icons.Default.Call,
+                            title = stringResource(R.string.no_calls_title),
+                            subtitle = stringResource(R.string.calling_coming_soon),
+                            actionLabel = if (contacts.isNotEmpty()) stringResource(R.string.new_call) else stringResource(R.string.add_contact),
+                            actionIcon = if (contacts.isNotEmpty()) Icons.Default.AddIcCall else Icons.Default.PersonAdd,
+                            onAction = {
+                                if (contacts.isNotEmpty()) showNewCallSheet = true else onOpenTab("contacts")
+                            }
                         )
-                        if (idx < displayedCalls.lastIndex) {
-                            HorizontalDivider(
-                                modifier = Modifier.padding(start = 72.dp, end = 16.dp),
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(top = 6.dp, bottom = 88.dp)
+                    ) {
+                        itemsIndexed(displayedCalls, key = { _, c -> c.callId }) { idx, entry ->
+                            val livePeer = peerProfiles[entry.peerUid]
+                            val resolvedName = livePeer?.name?.takeIf { it.isNotBlank() }
+                                ?: contactNameMap[entry.peerUid]
+                                ?: entry.peerName.ifBlank { stringResource(R.string.calls) }
+                            val isSelected = entry.callId in selectedIds
+                            CallHistoryRow(
+                                entry = entry,
+                                displayName = resolvedName,
+                                photoUrl = livePeer?.photoUrl.orEmpty(),
+                                selectionMode = selectionMode,
+                                isSelected = isSelected,
+                                onClick = {
+                                    if (selectionMode) {
+                                        selectedIds = if (isSelected) selectedIds - entry.callId else selectedIds + entry.callId
+                                    } else if (entry.chatId.isNotBlank()) {
+                                        onStartCall(entry.chatId, entry.isVideo)
+                                    }
+                                },
+                                onLongClick = {
+                                    selectionMode = true
+                                    selectedIds = selectedIds + entry.callId
+                                },
+                                onDeleteSingle = { pendingDeleteIds = listOf(entry.callId) }
                             )
+                            if (idx < displayedCalls.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(start = 74.dp, end = 16.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)
+                                )
+                            }
                         }
                     }
                 }
-            }
             }
         }
     }
@@ -368,23 +346,126 @@ fun CallHistoryScreen(
         )
     }
 
-    pickerIsVideo?.let { isVideo ->
-        CallContactPickerDialog(
-            contacts = contacts,
-            isVideo = isVideo,
-            onDismiss = { pickerIsVideo = null },
-            onOpenContacts = {
-                pickerIsVideo = null
-                onOpenTab("contacts")
-            },
-            onSelectContact = { entry ->
-                pickerIsVideo = null
-                if (myUid.isNotBlank() && entry.otherUid.isNotBlank()) {
-                    val chatId = listOf(myUid, entry.otherUid).sorted().joinToString("_")
-                    onStartCall(chatId, isVideo)
+    if (showNewCallSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showNewCallSheet = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.new_call),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+                )
+                if (contacts.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.no_contacts_yet_call),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
+                    )
+                    Button(
+                        onClick = {
+                            showNewCallSheet = false
+                            onOpenTab("contacts")
+                        },
+                        shape = CircleShape,
+                        modifier = Modifier.align(Alignment.End)
+                    ) {
+                        Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.add_contact))
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.heightIn(max = 340.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        items(contacts, key = { it.otherUid }) { entry ->
+                            val livePeer = peerProfiles[entry.otherUid]
+                            val displayName = livePeer?.name?.takeIf { it.isNotBlank() } ?: entry.name.ifBlank { "@${entry.handle}" }
+                            val displayHandle = livePeer?.handle?.takeIf { it.isNotBlank() } ?: entry.handle
+                            val displayPhoto = livePeer?.photoUrl.orEmpty()
+                            val chatId = if (myUid.isNotBlank() && entry.otherUid.isNotBlank()) {
+                                listOf(myUid, entry.otherUid).sorted().joinToString("_")
+                            } else ""
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        if (chatId.isNotBlank()) {
+                                            showNewCallSheet = false
+                                            onStartCall(chatId, false)
+                                        }
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                ProfileAvatar(photoUrl = displayPhoto, size = 42.dp)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = displayName,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (displayHandle.isNotBlank()) {
+                                        Text(
+                                            text = "@$displayHandle",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                IconButton(
+                                    onClick = {
+                                        if (chatId.isNotBlank()) {
+                                            showNewCallSheet = false
+                                            onStartCall(chatId, false)
+                                        }
+                                    },
+                                    modifier = Modifier.size(38.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.Call,
+                                        contentDescription = stringResource(R.string.audio_call),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(21.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        if (chatId.isNotBlank()) {
+                                            showNewCallSheet = false
+                                            onStartCall(chatId, true)
+                                        }
+                                    },
+                                    modifier = Modifier.size(38.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.Videocam,
+                                        contentDescription = stringResource(R.string.video_call),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
-        )
+        }
     }
 }
 
@@ -431,7 +512,7 @@ private fun CallHistoryRow(
                 modifier = Modifier.size(22.dp)
             )
         }
-        ProfileAvatar(photoUrl = photoUrl, size = 44.dp)
+        ProfileAvatar(photoUrl = photoUrl, size = 46.dp)
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = displayName,
@@ -454,15 +535,20 @@ private fun CallHistoryRow(
             }
         }
         if (!selectionMode) {
-            Icon(
-                imageVector = if (entry.isVideo) Icons.Default.Videocam else Icons.Default.Call,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp)
-            )
+            IconButton(
+                onClick = onClick,
+                modifier = Modifier.size(36.dp)
+            ) {
+                Icon(
+                    imageVector = if (entry.isVideo) Icons.Default.Videocam else Icons.Default.Call,
+                    contentDescription = if (entry.isVideo) stringResource(R.string.video_call) else stringResource(R.string.audio_call),
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(21.dp)
+                )
+            }
             IconButton(
                 onClick = onDeleteSingle,
-                modifier = Modifier.size(32.dp)
+                modifier = Modifier.size(34.dp)
             ) {
                 Icon(
                     imageVector = Icons.Default.DeleteOutline,
@@ -483,156 +569,4 @@ private fun formatCallTimestamp(millis: Long): String {
         now.get(Calendar.DAY_OF_YEAR) == then.get(Calendar.DAY_OF_YEAR)
     ) "HH:mm" else "dd MMM, HH:mm"
     return SimpleDateFormat(pattern, Locale.getDefault()).format(Date(millis))
-}
-
-@Composable
-private fun CallContactPickerDialog(
-    contacts: List<ContactEntry>,
-    isVideo: Boolean,
-    onDismiss: () -> Unit,
-    onOpenContacts: () -> Unit,
-    onSelectContact: (ContactEntry) -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(20.dp),
-        title = {
-            Text(
-                text = if (isVideo) stringResource(R.string.video_call) else stringResource(R.string.audio_call),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-        },
-        text = {
-            if (contacts.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.no_contacts_yet_call),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    contacts.forEach { entry ->
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onSelectContact(entry) }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primaryContainer),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        Icons.Default.Person,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = entry.name.ifBlank { "@${entry.handle}" },
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                    if (entry.handle.isNotBlank()) {
-                                        Text(
-                                            text = "@${entry.handle}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                                Icon(
-                                    imageVector = if (isVideo) Icons.Default.Videocam else Icons.Default.Call,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        dismissButton = {
-            FilledTonalButton(
-                onClick = onDismiss,
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
-                ),
-                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
-                modifier = Modifier.height(38.dp)
-            ) {
-                Text(stringResource(R.string.cancel))
-            }
-        },
-        confirmButton = {
-            if (contacts.isEmpty()) {
-                Button(
-                    onClick = onOpenContacts,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    ),
-                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
-                    modifier = Modifier.height(38.dp)
-                ) {
-                    Text(stringResource(R.string.contacts))
-                }
-            }
-        }
-    )
-}
-
-@Composable
-private fun CallQuickAction(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit
-) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 4.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(52.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(22.dp)
-            )
-        }
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1
-        )
-    }
 }
