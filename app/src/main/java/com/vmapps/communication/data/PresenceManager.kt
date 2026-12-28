@@ -82,6 +82,32 @@ class PresenceManager(
         awaitClose { attached.forEach { (ref, listener) -> ref.removeEventListener(listener) } }
     }
 
+
+    fun observePresenceDetailsMap(uids: Collection<String>): Flow<Map<String, Pair<Boolean, Long>>> = callbackFlow {
+        val clean = uids.filter { it.isNotBlank() }.distinct()
+        if (clean.isEmpty()) {
+            trySend(emptyMap())
+            close()
+            return@callbackFlow
+        }
+        val state = mutableMapOf<String, Pair<Boolean, Long>>()
+        val attached = clean.mapNotNull { uid ->
+            val ref = runCatching { rtdb.getReference("presence").child(uid) }.getOrNull() ?: return@mapNotNull null
+            val listener = object : ValueEventListener {
+                override fun onDataChange(snapshot: DataSnapshot) {
+                    val online = snapshot.child("online").getValue(Boolean::class.java) ?: false
+                    val lastSeen = snapshot.child("lastSeen").getValue(Long::class.java) ?: 0L
+                    state[uid] = online to lastSeen
+                    trySend(state.toMap())
+                }
+                override fun onCancelled(error: DatabaseError) = Unit
+            }
+            ref.addValueEventListener(listener)
+            ref to listener
+        }
+        awaitClose { attached.forEach { (ref, listener) -> ref.removeEventListener(listener) } }
+    }
+
     fun observeTyping(chatId: String, otherUid: String): Flow<Boolean> = callbackFlow {
         val ref = runCatching { rtdb.getReference("typing").child(chatId).child(otherUid) }.getOrNull()
         if (ref == null) {

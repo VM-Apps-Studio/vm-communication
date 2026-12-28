@@ -20,7 +20,8 @@ data class UserAccessRecord(
     val accessStatus: String = "pending",
     val allowChat: Boolean = true,
     val allowCall: Boolean = true,
-    val allowVideo: Boolean = true
+    val allowVideo: Boolean = true,
+    val createdAt: Long = 0L
 )
 
 class AccessControlRepository(
@@ -69,7 +70,8 @@ class AccessControlRepository(
                         accessStatus = doc.getString("accessStatus")?.lowercase().orEmpty().ifBlank { "pending" },
                         allowChat = doc.getBoolean("allowChat") ?: true,
                         allowCall = doc.getBoolean("allowCall") ?: true,
-                        allowVideo = doc.getBoolean("allowVideo") ?: true
+                        allowVideo = doc.getBoolean("allowVideo") ?: true,
+                        createdAt = doc.getLong("createdAt") ?: 0L
                     )
                 }.sortedWith(
                     compareBy<UserAccessRecord> {
@@ -103,5 +105,67 @@ class AccessControlRepository(
                 SetOptions.merge()
             )
             .await()
+    }
+
+    suspend fun bulkUpdateStatus(
+        uids: List<String>,
+        status: String,
+        allowChat: Boolean,
+        allowCall: Boolean,
+        allowVideo: Boolean
+    ): Result<Unit> = runCatching {
+        if (uids.isEmpty()) return@runCatching
+        val payload = mapOf(
+            "accessStatus" to status,
+            "allowChat" to allowChat,
+            "allowCall" to allowCall,
+            "allowVideo" to allowVideo
+        )
+        uids.chunked(400).forEach { chunk ->
+            val batch = db.batch()
+            chunk.forEach { uid ->
+                batch.set(db.collection("users").document(uid), payload, SetOptions.merge())
+            }
+            batch.commit().await()
+        }
+    }
+
+    suspend fun bulkSetVideo(uids: List<String>, allowVideo: Boolean): Result<Unit> = runCatching {
+        if (uids.isEmpty()) return@runCatching
+        uids.chunked(400).forEach { chunk ->
+            val batch = db.batch()
+            chunk.forEach { uid ->
+                batch.set(
+                    db.collection("users").document(uid),
+                    mapOf("allowVideo" to allowVideo),
+                    SetOptions.merge()
+                )
+            }
+            batch.commit().await()
+        }
+    }
+
+    suspend fun deleteUserProfiles(users: List<UserAccessRecord>): Result<Unit> = runCatching {
+        if (users.isEmpty()) return@runCatching
+        users.chunked(200).forEach { chunk ->
+            val batch = db.batch()
+            chunk.forEach { user ->
+                batch.delete(db.collection("users").document(user.uid))
+            }
+            batch.commit().await()
+        }
+        // Best-effort handle cleanup for stale profiles owned by deleted UID
+        users.forEach { user ->
+            val h = user.handle.trim().lowercase()
+            if (h.isNotBlank()) {
+                runCatching {
+                    val handleRef = db.collection("handles").document(h)
+                    val snap = handleRef.get().await()
+                    if (snap.exists() && snap.getString("uid") == user.uid) {
+                        handleRef.delete().await()
+                    }
+                }
+            }
+        }
     }
 }

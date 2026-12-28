@@ -11,6 +11,7 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.*
+import android.widget.Toast
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -252,45 +253,82 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
             AdminPanelScreen(
                 ownerUid = signedInUid,
                 accessRepo = accessRepo,
+                presenceManager = presenceManager,
                 onBack = { navController.popBackStack() }
             )
         }
         composable("chats") {
+            val chatRestricted = stringResource(R.string.feature_restricted_chat)
             ChatsListScreen(
                 currentUid = signedInUid,
                 chatRepo = chatRepo,
                 contactsRepo = contactsRepo,
                 onOpenTab = navigateTab,
-                onOpenChat = { chatId -> navController.navigate("chat/$chatId") },
+                onOpenChat = { chatId ->
+                    if (!isAdmin && myProfile != null && myProfile?.allowChat == false) {
+                        Toast.makeText(activity, chatRestricted, Toast.LENGTH_SHORT).show()
+                    } else {
+                        navController.navigate("chat/$chatId")
+                    }
+                },
                 pendingRequestsCount = pendingRequests.size
             )
         }
         composable("calls") {
+            val callRestricted = stringResource(R.string.feature_restricted_call)
+            val videoRestricted = stringResource(R.string.feature_restricted_video)
             CallHistoryScreen(
                 authRepo = authRepo,
                 contactsRepo = contactsRepo,
                 onOpenTab = navigateTab,
-                onStartCall = { chatId, isVideo -> navController.navigate("call/$chatId/$isVideo") }
+                onStartCall = { chatId, isVideo ->
+                    val blocked = !isAdmin && myProfile != null && (
+                        if (isVideo) myProfile?.allowVideo == false else myProfile?.allowCall == false
+                    )
+                    if (blocked) {
+                        Toast.makeText(activity, if (isVideo) videoRestricted else callRestricted, Toast.LENGTH_SHORT).show()
+                    } else {
+                        navController.navigate("call/$chatId/$isVideo")
+                    }
+                }
             )
         }
         composable("contacts") {
+            val chatRestricted = stringResource(R.string.feature_restricted_chat)
             ContactsScreen(
                 authRepo = authRepo,
                 contactsRepo = contactsRepo,
                 onOpenTab = navigateTab,
-                onOpenChat = { chatId -> navController.navigate("chat/$chatId") }
+                onOpenChat = { chatId ->
+                    if (!isAdmin && myProfile != null && myProfile?.allowChat == false) {
+                        Toast.makeText(activity, chatRestricted, Toast.LENGTH_SHORT).show()
+                    } else {
+                        navController.navigate("chat/$chatId")
+                    }
+                }
             )
         }
         composable("chat/{chatId}") { backStack ->
             val chatId = backStack.arguments?.getString("chatId") ?: return@composable
             val uid = authRepo.currentUser?.uid ?: ""
+            val callRestricted = stringResource(R.string.feature_restricted_call)
+            val videoRestricted = stringResource(R.string.feature_restricted_video)
             ChatScreen(
                 chatId = chatId,
                 currentUid = uid,
                 chatRepo = chatRepo,
                 hideReadReceipts = hideReadReceipts,
                 onBack = { navController.popBackStack() },
-                onStartCall = { isVideo -> navController.navigate("call/$chatId/$isVideo") }
+                onStartCall = { isVideo ->
+                    val blocked = !isAdmin && myProfile != null && (
+                        if (isVideo) myProfile?.allowVideo == false else myProfile?.allowCall == false
+                    )
+                    if (blocked) {
+                        Toast.makeText(activity, if (isVideo) videoRestricted else callRestricted, Toast.LENGTH_SHORT).show()
+                    } else {
+                        navController.navigate("call/$chatId/$isVideo")
+                    }
+                }
             )
         }
         composable("call/{chatId}/{isVideo}") { backStack ->
