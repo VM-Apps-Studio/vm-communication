@@ -236,4 +236,6 @@
     <string name="feature_restricted_chat">ऐप ओनर द्वारा चैट सुविधा सीमित की गई है</string>
     <string name="feature_restricted_call">ऐप ओनर द्वारा ऑडियो कॉल सुविधा सीमित की गई है</string>
     <string name="feature_restricted_video">ऐप ओनर द्वारा वीडियो कॉल सुविधा सीमित की गई है</string>
+    <string name="admin_lock_exit">लॉक करें और बाहर आएं</string>
+    <string name="admin_panel_locked">ओनर पैनल लॉक हो गया</string>
 </resources>

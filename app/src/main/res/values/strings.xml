@@ -236,4 +236,6 @@
     <string name="feature_restricted_chat">Chats are restricted by the app owner</string>
     <string name="feature_restricted_call">Audio calls are restricted by the app owner</string>
     <string name="feature_restricted_video">Video calls are restricted by the app owner</string>
+    <string name="admin_lock_exit">Lock &amp; Exit</string>
+    <string name="admin_panel_locked">Owner Panel locked</string>
 </resources>

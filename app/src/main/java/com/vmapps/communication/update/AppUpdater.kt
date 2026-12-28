@@ -162,17 +162,49 @@ object AppUpdater {
             val partFile = File(finalFile.parentFile, "${finalFile.name}.part")
             if (partFile.exists()) partFile.delete()
 
-            val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-                instanceFollowRedirects = true
-                connectTimeout = 15000
-                readTimeout = 30000
+            // Follow redirects explicitly while preserving headers so GitHub CDN starts fast
+            var currentUrl = urlStr
+            var conn: HttpURLConnection? = null
+            var redirects = 0
+            while (true) {
+                coroutineContext.ensureActive()
+                val nextConn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                    instanceFollowRedirects = false
+                    requestMethod = "GET"
+                    setRequestProperty("User-Agent", "VM-Communication/${BuildConfig.VERSION_NAME}")
+                    setRequestProperty("Accept", "application/octet-stream, */*")
+                    setRequestProperty("Accept-Encoding", "identity")
+                    connectTimeout = 12000
+                    readTimeout = 20000
+                    useCaches = false
+                }
+                val code = nextConn.responseCode
+                if (code in listOf(301, 302, 303, 307, 308)) {
+                    val location = nextConn.getHeaderField("Location")
+                    nextConn.disconnect()
+                    if (location.isNullOrBlank() || redirects >= 5) {
+                        error("Redirect failed (HTTP $code)")
+                    }
+                    currentUrl = URL(URL(currentUrl), location).toString()
+                    redirects++
+                    continue
+                }
+                if (code !in 200..299) {
+                    nextConn.disconnect()
+                    error("Download failed (HTTP $code)")
+                }
+                conn = nextConn
+                break
             }
-            val total = conn.contentLengthLong
+
+            val activeConn = conn
+            val total = activeConn.contentLengthLong
             var downloaded = 0L
+            var lastEmitMs = 0L
             onProgress(DownloadProgress(0, 0L, total))
 
             try {
-                conn.inputStream.use { input ->
+                activeConn.inputStream.use { input ->
                     FileOutputStream(partFile).use { output ->
                         val buf = ByteArray(16 * 1024)
                         while (true) {
@@ -181,18 +213,22 @@ object AppUpdater {
                             if (read <= 0) break
                             output.write(buf, 0, read)
                             downloaded += read
-                            val pct = if (total > 0) ((downloaded * 100L) / total).toInt().coerceIn(0, 99) else 0
-                            onProgress(DownloadProgress(pct, downloaded, total))
+                            val now = System.currentTimeMillis()
+                            if (lastEmitMs == 0L || now - lastEmitMs >= 100L) {
+                                lastEmitMs = now
+                                val pct = if (total > 0) ((downloaded * 100L) / total).toInt().coerceIn(0, 99) else 0
+                                onProgress(DownloadProgress(pct, downloaded, total))
+                            }
                         }
                         output.flush()
                     }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 if (partFile.exists()) partFile.delete()
-                conn.disconnect()
+                activeConn.disconnect()
                 throw e
             } finally {
-                conn.disconnect()
+                activeConn.disconnect()
             }
 
             if (finalFile.exists()) finalFile.delete()

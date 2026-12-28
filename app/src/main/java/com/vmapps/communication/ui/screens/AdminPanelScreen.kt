@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Videocam
@@ -293,6 +294,13 @@ fun AdminPanelScreen(
                         }
                         IconButton(onClick = { multiSelectMode = true }) {
                             Icon(Icons.Default.Checklist, contentDescription = stringResource(R.string.select_items))
+                        }
+                        val lockedMsg = stringResource(R.string.admin_panel_locked)
+                        IconButton(onClick = {
+                            Toast.makeText(context, lockedMsg, Toast.LENGTH_SHORT).show()
+                            onBack()
+                        }) {
+                            Icon(Icons.Default.Lock, contentDescription = stringResource(R.string.admin_lock_exit))
                         }
                     }
                 },
