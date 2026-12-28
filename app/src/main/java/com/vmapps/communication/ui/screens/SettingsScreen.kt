@@ -1,6 +1,9 @@
 package com.vmapps.communication.ui.screens
 
-import androidx.compose.foundation.background
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -12,7 +15,6 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -21,7 +23,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -29,10 +31,13 @@ import com.vmapps.communication.BuildConfig
 import com.vmapps.communication.R
 import com.vmapps.communication.auth.AuthRepository
 import com.vmapps.communication.data.PreferencesManager
+import com.vmapps.communication.data.ProfileImageUtils
 import com.vmapps.communication.ui.components.*
 import com.vmapps.communication.update.AppUpdater
 import com.vmapps.communication.update.ReleaseInfo
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private enum class UpdateStatusState { IDLE, CHECKING, UP_TO_DATE, AVAILABLE, FAILED }
 
@@ -48,27 +53,56 @@ fun SettingsScreen(
     onEditProfile: () -> Unit,
     onSignedOut: () -> Unit
 ) {
+    val context = LocalContext.current
     val isDark by prefs.darkModeFlow.collectAsState(initial = false)
     val lang by prefs.languageFlow.collectAsState(initial = "en")
     val accentTheme by prefs.accentThemeFlow.collectAsState(initial = "teal")
     val scope = rememberCoroutineScope()
 
     val currentUser = authRepo.currentUser
-    var profileName by remember { mutableStateOf(currentUser?.displayName.orEmpty()) }
-    var profileHandle by remember { mutableStateOf("") }
+    val liveProfile by remember(currentUser?.uid) {
+        authRepo.observeMyProfile()
+    }.collectAsState(initial = null)
+
+    val profileName = liveProfile?.name?.takeIf { it.isNotBlank() } ?: currentUser?.displayName.orEmpty()
+    val profileHandle = liveProfile?.handle.orEmpty()
+    val profilePhotoUrl = liveProfile?.photoUrl.orEmpty()
+
     var showQrDialog by remember { mutableStateOf(false) }
+    var showPhotoOptions by remember { mutableStateOf(false) }
+    var uploadingPhoto by remember { mutableStateOf(false) }
     var showSignOutConfirm by remember { mutableStateOf(false) }
 
     var checkingUpdate by remember { mutableStateOf(false) }
     var updateState by remember { mutableStateOf(UpdateStatusState.IDLE) }
     var availableRelease by remember { mutableStateOf<ReleaseInfo?>(null) }
 
+    val photoUpdatedMsg = stringResource(R.string.profile_photo_updated)
+    val photoRemovedMsg = stringResource(R.string.profile_photo_removed)
+    val photoFailedMsg = stringResource(R.string.profile_photo_failed)
 
-    LaunchedEffect(Unit) {
-        authRepo.fetchMyProfile().onSuccess { p ->
-            if (p != null) {
-                if (p.name.isNotBlank()) profileName = p.name
-                profileHandle = p.handle
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            uploadingPhoto = true
+            scope.launch {
+                val compressed = withContext(Dispatchers.IO) {
+                    runCatching { ProfileImageUtils.compressToWebpDataUri(context, uri) }.getOrNull()
+                }
+                if (compressed == null) {
+                    Toast.makeText(context, photoFailedMsg, Toast.LENGTH_SHORT).show()
+                } else {
+                    authRepo.updatePhotoUrl(compressed.dataUri)
+                        .onSuccess {
+                            val kb = (compressed.sizeBytes / 1024f).let { if (it < 1f) 1 else it.toInt() }
+                            Toast.makeText(context, "$photoUpdatedMsg ($kb KB WebP)", Toast.LENGTH_SHORT).show()
+                        }
+                        .onFailure {
+                            Toast.makeText(context, photoFailedMsg, Toast.LENGTH_SHORT).show()
+                        }
+                }
+                uploadingPhoto = false
             }
         }
     }
@@ -105,7 +139,7 @@ fun SettingsScreen(
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Compact Profile Hero Card (Real Name + @handle + QR icon + Edit icon)
+            // Compact Profile Hero Card (Tappable WebP Avatar + Name + @handle + QR + Edit)
             SettingsGroupCard {
                 Row(
                     modifier = Modifier
@@ -114,20 +148,21 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(52.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primaryContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Person,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(26.dp)
-                        )
-                    }
+                    ProfileAvatar(
+                        photoUrl = profilePhotoUrl,
+                        size = 54.dp,
+                        showCameraBadge = true,
+                        isUploading = uploadingPhoto,
+                        onClick = {
+                            if (profilePhotoUrl.isNotBlank()) {
+                                showPhotoOptions = true
+                            } else {
+                                photoPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            }
+                        }
+                    )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = profileName.ifBlank { currentUser?.email ?: "" },
@@ -282,6 +317,51 @@ fun SettingsScreen(
                 )
             }
         }
+    }
+
+    if (showPhotoOptions) {
+        AlertDialog(
+            onDismissRequest = { showPhotoOptions = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text(stringResource(R.string.profile_photo_title), style = MaterialTheme.typography.titleMedium) },
+            text = {
+                Text(
+                    text = stringResource(R.string.profile_photo_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showPhotoOptions = false
+                        uploadingPhoto = true
+                        scope.launch {
+                            authRepo.updatePhotoUrl("")
+                                .onSuccess { Toast.makeText(context, photoRemovedMsg, Toast.LENGTH_SHORT).show() }
+                                .onFailure { Toast.makeText(context, photoFailedMsg, Toast.LENGTH_SHORT).show() }
+                            uploadingPhoto = false
+                        }
+                    }
+                ) {
+                    Text(stringResource(R.string.remove_photo), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showPhotoOptions = false
+                        photoPickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    },
+                    shape = CircleShape
+                ) {
+                    Text(stringResource(R.string.change_photo))
+                }
+            }
+        )
     }
 
     if (showQrDialog && profileHandle.isNotBlank()) {

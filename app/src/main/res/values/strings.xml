@@ -170,4 +170,22 @@
     <string name="answer_call">Answer</string>
     <string name="decline_call">Decline</string>
     <string name="pending_requests_banner">%1$d pending friend request(s) — tap to view</string>
+    <string name="profile_photo_title">Profile Photo</string>
+    <string name="profile_photo_hint">Auto-compressed to tiny WebP</string>
+    <string name="profile_photo_updated">Profile photo updated</string>
+    <string name="profile_photo_removed">Profile photo removed</string>
+    <string name="profile_photo_failed">Could not update profile photo</string>
+    <string name="change_photo">Change Photo</string>
+    <string name="remove_photo">Remove</string>
+    <string name="select_items">Select</string>
+    <string name="select_all">Select All</string>
+    <string name="selected_count">%1$d selected</string>
+    <string name="deleted_count">Deleted %1$d item(s)</string>
+    <string name="delete_failed">Could not delete. Please try again.</string>
+    <string name="delete_chats_title">Delete Chats</string>
+    <string name="delete_chats_msg">Remove %1$d selected chat(s) from your list? If they message again later, the chat will reappear.</string>
+    <string name="delete_contacts_title">Delete Contacts</string>
+    <string name="delete_contacts_msg">Remove %1$d selected contact(s) from your list?</string>
+    <string name="delete_calls_title">Delete Call Logs</string>
+    <string name="delete_calls_msg">Remove %1$d selected call log(s) from your history?</string>
 </resources>

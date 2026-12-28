@@ -1,25 +1,31 @@
 package com.vmapps.communication.ui.screens
 
 import android.content.Intent
+import android.widget.Toast
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.PeopleOutline
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -40,8 +46,8 @@ import androidx.compose.ui.window.Dialog
 import com.vmapps.communication.R
 import com.vmapps.communication.auth.AuthRepository
 import com.vmapps.communication.chat.QrCodeGenerator
-import com.vmapps.communication.data.ContactsRepository
 import com.vmapps.communication.data.ContactEntry
+import com.vmapps.communication.data.ContactsRepository
 import com.vmapps.communication.data.UserProfile
 import com.vmapps.communication.ui.components.EmptyStateCard
 import com.vmapps.communication.ui.components.SettingsGroupCard
@@ -50,7 +56,7 @@ import com.vmapps.communication.ui.components.SoftTextField
 import com.vmapps.communication.ui.components.VmBottomBar
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun ContactsScreen(
     authRepo: AuthRepository,
@@ -58,6 +64,7 @@ fun ContactsScreen(
     onOpenTab: (String) -> Unit,
     onOpenChat: (chatId: String) -> Unit
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var myHandle by remember { mutableStateOf("") }
     var searchInput by remember { mutableStateOf("") }
@@ -72,9 +79,17 @@ fun ContactsScreen(
     val blockedUsers by contactsRepo.observeBlockedUsers().collectAsState(initial = emptyList())
     var blockTarget by remember { mutableStateOf<ContactEntry?>(null) }
 
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedUids by remember { mutableStateOf(setOf<String>()) }
+    var pendingDeleteUids by remember { mutableStateOf<List<String>?>(null) }
+
     val notFoundText = stringResource(R.string.user_not_found)
     val selfText = stringResource(R.string.cannot_add_self)
     val reqSentText = stringResource(R.string.request_sent)
+    val deleteFailedMsg = stringResource(R.string.delete_failed)
+    val deletedMsg = stringResource(R.string.deleted_count)
+
+    val allSelected = contacts.isNotEmpty() && selectedUids.size == contacts.size
 
     LaunchedEffect(Unit) {
         authRepo.fetchMyProfile().onSuccess { p ->
@@ -107,30 +122,81 @@ fun ContactsScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.contacts),
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                actions = {
-                    if (myHandle.isNotBlank()) {
-                        IconButton(onClick = { showQrDialog = true }) {
+            if (selectionMode) {
+                TopAppBar(
+                    navigationIcon = {
+                        IconButton(onClick = { selectionMode = false; selectedUids = emptySet() }) {
+                            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.cancel))
+                        }
+                    },
+                    title = {
+                        Text(
+                            text = stringResource(R.string.selected_count, selectedUids.size),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    },
+                    actions = {
+                        IconButton(onClick = {
+                            selectedUids = if (allSelected) emptySet() else contacts.map { it.otherUid }.toSet()
+                        }) {
                             Icon(
-                                imageVector = Icons.Default.QrCode2,
-                                contentDescription = stringResource(R.string.my_qr),
-                                tint = MaterialTheme.colorScheme.primary
+                                imageVector = Icons.Default.SelectAll,
+                                contentDescription = stringResource(R.string.select_all),
+                                tint = if (allSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                             )
                         }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface
+                        IconButton(
+                            onClick = { if (selectedUids.isNotEmpty()) pendingDeleteUids = selectedUids.toList() },
+                            enabled = selectedUids.isNotEmpty()
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = stringResource(R.string.delete),
+                                tint = if (selectedUids.isNotEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                        titleContentColor = MaterialTheme.colorScheme.onSurface
+                    )
                 )
-            )
+            } else {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = stringResource(R.string.contacts),
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    },
+                    actions = {
+                        if (contacts.isNotEmpty()) {
+                            IconButton(onClick = { selectionMode = true; selectedUids = emptySet() }) {
+                                Icon(
+                                    imageVector = Icons.Default.Checklist,
+                                    contentDescription = stringResource(R.string.select_items),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        if (myHandle.isNotBlank()) {
+                            IconButton(onClick = { showQrDialog = true }) {
+                                Icon(
+                                    imageVector = Icons.Default.QrCode2,
+                                    contentDescription = stringResource(R.string.my_qr),
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        titleContentColor = MaterialTheme.colorScheme.onSurface
+                    )
+                )
+            }
         },
         bottomBar = {
             VmBottomBar(currentRoute = "contacts", onNavigate = onOpenTab)
@@ -145,84 +211,86 @@ fun ContactsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Handle Search Bar
-            SettingsGroupCard {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+            if (!selectionMode) {
+                SettingsGroupCard {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        SoftTextField(
-                            value = searchInput,
-                            onValueChange = { searchInput = it },
-                            placeholder = stringResource(R.string.search_handle),
-                            leadingIcon = Icons.Default.Search,
-                            imeAction = ImeAction.Search,
-                            onImeAction = doSearch,
-                            showClear = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        FilledTonalButton(
-                            onClick = doSearch,
-                            enabled = !searching && searchInput.trim().removePrefix("@").length >= 3,
-                            shape = CircleShape,
-                            modifier = Modifier.height(50.dp)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(stringResource(R.string.search_btn))
-                        }
-                    }
-
-                    if (errorMsg != null) {
-                        Text(errorMsg!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                    }
-                    if (statusMsg != null) {
-                        Text(statusMsg!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                    }
-
-                    foundUser?.let { target ->
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            SoftTextField(
+                                value = searchInput,
+                                onValueChange = { searchInput = it },
+                                placeholder = stringResource(R.string.search_handle),
+                                leadingIcon = Icons.Default.Search,
+                                imeAction = ImeAction.Search,
+                                onImeAction = doSearch,
+                                showClear = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            FilledTonalButton(
+                                onClick = doSearch,
+                                enabled = !searching && searchInput.trim().removePrefix("@").length >= 3,
+                                shape = CircleShape,
+                                modifier = Modifier.height(50.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primaryContainer),
-                                    contentAlignment = Alignment.Center
+                                Text(stringResource(R.string.search_btn))
+                            }
+                        }
+
+                        if (errorMsg != null) {
+                            Text(errorMsg!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        }
+                        if (statusMsg != null) {
+                            Text(statusMsg!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        }
+
+                        foundUser?.let { target ->
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Icon(Icons.Default.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(target.name.ifBlank { "@${target.handle}" }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                                    Text("@${target.handle}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                                }
-                                Button(
-                                    onClick = {
-                                        scope.launch {
-                                            contactsRepo.sendFriendRequest(target)
-                                                .onSuccess {
-                                                    statusMsg = "$reqSentText (@${target.handle})"
-                                                    foundUser = null
-                                                    searchInput = ""
-                                                }
-                                                .onFailure { errorMsg = it.localizedMessage }
-                                        }
-                                    },
-                                    shape = CircleShape,
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-                                ) {
-                                    Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(stringResource(R.string.send_request), style = MaterialTheme.typography.labelMedium)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.primaryContainer),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Default.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(target.name.ifBlank { "@${target.handle}" }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                                        Text("@${target.handle}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                    }
+                                    Button(
+                                        onClick = {
+                                            scope.launch {
+                                                contactsRepo.sendFriendRequest(target)
+                                                    .onSuccess {
+                                                        statusMsg = "$reqSentText (@${target.handle})"
+                                                        foundUser = null
+                                                        searchInput = ""
+                                                    }
+                                                    .onFailure { errorMsg = it.localizedMessage }
+                                            }
+                                        },
+                                        shape = CircleShape,
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                                    ) {
+                                        Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(stringResource(R.string.send_request), style = MaterialTheme.typography.labelMedium)
+                                    }
                                 }
                             }
                         }
@@ -231,7 +299,7 @@ fun ContactsScreen(
             }
 
             // Incoming Friend Requests
-            if (requests.isNotEmpty()) {
+            if (requests.isNotEmpty() && !selectionMode) {
                 Column {
                     SettingsSectionHeader("${stringResource(R.string.incoming_requests)} (${requests.size})")
                     SettingsGroupCard {
@@ -289,19 +357,43 @@ fun ContactsScreen(
                     SettingsGroupCard {
                         contacts.forEachIndexed { idx, entry ->
                             if (idx > 0) HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            val isSelected = entry.otherUid in selectedUids
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable {
-                                        scope.launch {
-                                            contactsRepo.openOrCreateDirectChat(entry.otherUid, entry.name.ifBlank { "@${entry.handle}" })
-                                                .onSuccess { chatId -> onOpenChat(chatId) }
+                                    .background(
+                                        if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
+                                        else Color.Transparent
+                                    )
+                                    .combinedClickable(
+                                        onClick = {
+                                            if (selectionMode) {
+                                                selectedUids = if (isSelected) selectedUids - entry.otherUid else selectedUids + entry.otherUid
+                                            } else {
+                                                scope.launch {
+                                                    contactsRepo.openOrCreateDirectChat(entry.otherUid, entry.name.ifBlank { "@${entry.handle}" })
+                                                        .onSuccess { chatId -> onOpenChat(chatId) }
+                                                }
+                                            }
+                                        },
+                                        onLongClick = {
+                                            selectionMode = true
+                                            selectedUids = selectedUids + entry.otherUid
                                         }
-                                    }
+                                    )
                                     .padding(horizontal = 14.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
+                                if (selectionMode) {
+                                    Checkbox(
+                                        checked = isSelected,
+                                        onCheckedChange = {
+                                            selectedUids = if (isSelected) selectedUids - entry.otherUid else selectedUids + entry.otherUid
+                                        },
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
                                 Box(
                                     modifier = Modifier
                                         .size(44.dp)
@@ -315,17 +407,30 @@ fun ContactsScreen(
                                     Text(entry.name.ifBlank { "@${entry.handle}" }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                                     if (entry.handle.isNotBlank()) Text("@${entry.handle}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                Icon(Icons.Default.ChatBubbleOutline, contentDescription = stringResource(R.string.open_chat), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                                IconButton(
-                                    onClick = { blockTarget = entry },
-                                    modifier = Modifier.size(32.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Default.Block,
-                                        contentDescription = stringResource(R.string.block),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp)
-                                    )
+                                if (!selectionMode) {
+                                    Icon(Icons.Default.ChatBubbleOutline, contentDescription = stringResource(R.string.open_chat), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                    IconButton(
+                                        onClick = { blockTarget = entry },
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Block,
+                                            contentDescription = stringResource(R.string.block),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { pendingDeleteUids = listOf(entry.otherUid) },
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Default.DeleteOutline,
+                                            contentDescription = stringResource(R.string.delete),
+                                            tint = MaterialTheme.colorScheme.error.copy(alpha = 0.85f),
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -333,7 +438,7 @@ fun ContactsScreen(
                 }
             }
 
-            if (blockedUsers.isNotEmpty()) {
+            if (blockedUsers.isNotEmpty() && !selectionMode) {
                 SettingsSectionHeader(stringResource(R.string.blocked_users))
                 SettingsGroupCard {
                     blockedUsers.forEachIndexed { idx, entry ->
@@ -357,6 +462,47 @@ fun ContactsScreen(
                 }
             }
         }
+    }
+
+    pendingDeleteUids?.let { toDelete ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteUids = null },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text(stringResource(R.string.delete_contacts_title), style = MaterialTheme.typography.titleMedium) },
+            text = {
+                Text(
+                    text = stringResource(R.string.delete_contacts_msg, toDelete.size),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteUids = null }) { Text(stringResource(R.string.cancel)) }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        pendingDeleteUids = null
+                        selectionMode = false
+                        selectedUids = emptySet()
+                        scope.launch {
+                            contactsRepo.deleteContacts(toDelete)
+                                .onSuccess {
+                                    Toast.makeText(context, String.format(deletedMsg, toDelete.size), Toast.LENGTH_SHORT).show()
+                                }
+                                .onFailure {
+                                    Toast.makeText(context, deleteFailedMsg, Toast.LENGTH_SHORT).show()
+                                }
+                        }
+                    },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text(stringResource(R.string.delete))
+                }
+            }
+        )
     }
 
     blockTarget?.let { target ->

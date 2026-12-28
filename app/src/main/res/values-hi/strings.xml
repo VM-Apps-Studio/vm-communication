@@ -170,4 +170,22 @@
     <string name="answer_call">उठाएं</string>
     <string name="decline_call">काटें</string>
     <string name="pending_requests_banner">%1$d नया संपर्क अनुरोध लंबित है — देखने के लिए टैप करें</string>
+    <string name="profile_photo_title">प्रोफ़ाइल फ़ोटो</string>
+    <string name="profile_photo_hint">अपने-आप छोटी WebP फ़ोटो में कंप्रेस होती है</string>
+    <string name="profile_photo_updated">प्रोफ़ाइल फ़ोटो अपडेट हो गई</string>
+    <string name="profile_photo_removed">प्रोफ़ाइल फ़ोटो हटा दी गई</string>
+    <string name="profile_photo_failed">प्रोफ़ाइल फ़ोटो अपडेट नहीं हो सकी</string>
+    <string name="change_photo">फ़ोटो बदलें</string>
+    <string name="remove_photo">हटाएं</string>
+    <string name="select_items">चुनें</string>
+    <string name="select_all">सभी चुनें</string>
+    <string name="selected_count">%1$d चुने गए</string>
+    <string name="deleted_count">%1$d आइटम हटाए गए</string>
+    <string name="delete_failed">हटाया नहीं जा सका। कृपया फिर प्रयास करें।</string>
+    <string name="delete_chats_title">चैट हटाएं</string>
+    <string name="delete_chats_msg">क्या %1$d चुनी गई चैट अपनी लिस्ट से हटाना चाहते हैं? आगे नया मैसेज आने पर चैट फिर से दिखेगी।</string>
+    <string name="delete_contacts_title">संपर्क हटाएं</string>
+    <string name="delete_contacts_msg">क्या %1$d चुने गए संपर्क अपनी लिस्ट से हटाना चाहते हैं?</string>
+    <string name="delete_calls_title">कॉल लॉग हटाएं</string>
+    <string name="delete_calls_msg">क्या %1$d चुने गए कॉल लॉग अपनी हिस्ट्री से हटाना चाहते हैं?</string>
 </resources>

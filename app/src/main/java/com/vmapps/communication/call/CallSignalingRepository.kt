@@ -1,6 +1,7 @@
 package com.vmapps.communication.call
 
 import com.google.firebase.firestore.DocumentChange
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -16,6 +17,17 @@ data class IceCandidatePayload(
     val sdpMid: String,
     val sdpMLineIndex: Int,
     val sdp: String
+)
+
+data class CallHistoryEntry(
+    val callId: String,
+    val chatId: String,
+    val peerUid: String,
+    val peerName: String,
+    val isVideo: Boolean,
+    val isOutgoing: Boolean,
+    val status: String,
+    val createdAt: Long
 )
 
 data class IncomingCall(
@@ -227,6 +239,53 @@ class CallSignalingRepository(
                     }
             }
         awaitClose { listener.remove() }
+    }
+
+    fun observeCallHistory(myUid: String): Flow<List<CallHistoryEntry>> = callbackFlow {
+        if (myUid.isBlank()) {
+            trySend(emptyList())
+            close()
+            return@callbackFlow
+        }
+        val listener = db.collection("calls")
+            .whereArrayContains("participantIds", myUid)
+            .addSnapshotListener { snap, err ->
+                if (err != null || snap == null) {
+                    trySend(emptyList())
+                    return@addSnapshotListener
+                }
+                val list = snap.documents.mapNotNull { doc ->
+                    val hiddenFor = (doc.get("hiddenBy") as? List<*>)?.mapNotNull { it as? String }.orEmpty()
+                    if (myUid in hiddenFor) return@mapNotNull null
+                    val caller = doc.getString("callerId") ?: doc.getString("callerUid").orEmpty()
+                    val participants = (doc.get("participantIds") as? List<*>)?.mapNotNull { it as? String }.orEmpty()
+                    val peerUid = participants.firstOrNull { it != myUid }.orEmpty()
+                    val callerName = doc.getString("callerName").orEmpty()
+                    CallHistoryEntry(
+                        callId = doc.id,
+                        chatId = doc.getString("chatId").orEmpty(),
+                        peerUid = peerUid,
+                        peerName = if (caller != myUid) callerName else "",
+                        isVideo = doc.getBoolean("isVideo") ?: false,
+                        isOutgoing = caller == myUid,
+                        status = doc.getString("status").orEmpty(),
+                        createdAt = doc.getLong("createdAt") ?: 0L
+                    )
+                }.sortedByDescending { it.createdAt }
+                trySend(list)
+            }
+        awaitClose { listener.remove() }
+    }
+
+    suspend fun deleteCallLogsForMe(callIds: Collection<String>, myUid: String): Result<Unit> = runCatching {
+        if (myUid.isBlank()) return@runCatching
+        val clean = callIds.filter { it.isNotBlank() }.distinct()
+        if (clean.isEmpty()) return@runCatching
+        val batch = db.batch()
+        clean.forEach { callId ->
+            batch.update(db.collection("calls").document(callId), "hiddenBy", FieldValue.arrayUnion(myUid))
+        }
+        batch.commit().await()
     }
 
     suspend fun fetchTurnConfig(): TurnServerConfig = runCatching {

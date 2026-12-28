@@ -32,6 +32,8 @@ class ChatRepository(private val db: FirebaseFirestore = FirebaseFirestore.getIn
                 }
                 val list = snap?.documents
                     ?.mapNotNull { doc ->
+                        val hiddenFor = (doc.get("hiddenBy") as? List<*>)?.mapNotNull { it as? String }.orEmpty()
+                        if (uid in hiddenFor) return@mapNotNull null
                         val unreadMap = doc.get("unreadBy") as? Map<*, *>
                         val myUnread = (unreadMap?.get(uid) as? Number)?.toInt() ?: 0
                         doc.toObject(ChatSummary::class.java)?.copy(id = doc.id, unreadCount = myUnread)
@@ -119,7 +121,8 @@ class ChatRepository(private val db: FirebaseFirestore = FirebaseFirestore.getIn
         val updates = mutableMapOf<String, Any>(
             "lastMessage" to clean,
             "updatedAt" to msg.createdAt,
-            "unreadBy.$senderId" to 0
+            "unreadBy.$senderId" to 0,
+            "hiddenBy" to emptyList<String>()
         )
         if (!otherUid.isNullOrBlank()) {
             updates["unreadBy.$otherUid"] = FieldValue.increment(1)
@@ -155,6 +158,18 @@ class ChatRepository(private val db: FirebaseFirestore = FirebaseFirestore.getIn
             .collection("messages").document(messageId)
             .update("reactions.$uid", emoji)
             .await()
+    }
+
+    suspend fun deleteChatsForMe(chatIds: Collection<String>, uid: String): Result<Unit> = runCatching {
+        if (uid.isBlank()) return@runCatching
+        val clean = chatIds.filter { it.isNotBlank() }.distinct()
+        if (clean.isEmpty()) return@runCatching
+        val batch = db.batch()
+        clean.forEach { chatId ->
+            val ref = db.collection("chats").document(chatId)
+            batch.update(ref, mapOf("hiddenBy" to FieldValue.arrayUnion(uid), "unreadBy.$uid" to 0))
+        }
+        batch.commit().await()
     }
 
     suspend fun markChatRead(chatId: String, uid: String) {

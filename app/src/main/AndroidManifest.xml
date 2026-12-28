@@ -44,6 +44,10 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <receiver
+            android:name=".update.AppInstallReceiver"
+            android:exported="false" />
+
         <service
             android:name=".service.VMFirebaseMessagingService"
             android:exported="false">

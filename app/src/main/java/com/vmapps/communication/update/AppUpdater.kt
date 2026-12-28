@@ -1,7 +1,9 @@
 package com.vmapps.communication.update
 
 import android.content.Context
+import android.app.PendingIntent
 import android.content.Intent
+import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -252,6 +254,58 @@ object AppUpdater {
 
     fun installApk(context: Context, file: File) {
         clearPendingInstall(context)
+        val appCtx = context.applicationContext
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Thread {
+                val started = runCatching { installViaSession(appCtx, file) }.getOrDefault(false)
+                if (!started) {
+                    runCatching { installViaActionView(appCtx, file) }
+                }
+            }.start()
+            return
+        }
+        installViaActionView(appCtx, file)
+    }
+
+    private fun installViaSession(context: Context, file: File): Boolean {
+        val installer = context.packageManager.packageInstaller
+        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+            setAppPackageName(context.packageName)
+            setSize(file.length())
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                setRequestUpdateOwnership(true)
+            }
+        }
+        val sessionId = installer.createSession(params)
+        val session = installer.openSession(sessionId)
+        try {
+            session.openWrite("vm_update.apk", 0, file.length()).use { out ->
+                file.inputStream().use { input ->
+                    input.copyTo(out)
+                }
+                session.fsync(out)
+            }
+            val callbackIntent = Intent(context, AppInstallReceiver::class.java)
+            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+            } else {
+                PendingIntent.FLAG_UPDATE_CURRENT
+            }
+            val pendingIntent = PendingIntent.getBroadcast(context, sessionId, callbackIntent, flags)
+            session.commit(pendingIntent.intentSender)
+            return true
+        } catch (t: Throwable) {
+            runCatching { session.abandon() }
+            return false
+        } finally {
+            runCatching { session.close() }
+        }
+    }
+
+    private fun installViaActionView(context: Context, file: File) {
         val uri = FileProvider.getUriForFile(
             context,
             "${context.packageName}.fileprovider",

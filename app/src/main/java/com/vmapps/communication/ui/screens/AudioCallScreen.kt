@@ -63,11 +63,12 @@ fun AudioCallScreen(
     var speakerOn by remember { mutableStateOf(isVideo) }
     var videoEnabled by remember { mutableStateOf(isVideo) }
     var callId by remember { mutableStateOf(incomingCallId) }
-    var callState by remember { mutableStateOf(CallState.CALLING) }
+    var callState by remember { mutableStateOf(if (isCaller) CallState.CALLING else CallState.CONNECTING) }
     var elapsedSec by remember { mutableIntStateOf(0) }
     var hasRemoteVideo by remember { mutableStateOf(false) }
     var permissionDenied by remember { mutableStateOf(false) }
     var mediaReady by remember { mutableStateOf(false) }
+    var pcReady by remember { mutableStateOf(false) }
     var mediaError by remember { mutableStateOf<String?>(null) }
     var answerSent by remember { mutableStateOf(false) }
     var offerApplied by remember { mutableStateOf(false) }
@@ -146,7 +147,11 @@ fun AudioCallScreen(
 
         if (activeId.isBlank()) return@LaunchedEffect
         callId = activeId
-        callState = CallState.RINGING
+        if (isCaller && callState == CallState.CALLING) {
+            callState = CallState.RINGING
+        } else if (!isCaller && callState != CallState.CONNECTED) {
+            callState = CallState.CONNECTING
+        }
 
         if (!ready) return@LaunchedEffect
 
@@ -186,6 +191,7 @@ fun AudioCallScreen(
             onRemoteVideoTrack = { hasRemoteVideo = true }
         )
 
+        pcReady = true
         if (isCaller) {
             webRtcManager.createOffer { offer ->
                 scope.launch {
@@ -195,7 +201,7 @@ fun AudioCallScreen(
         }
     }
 
-    LaunchedEffect(callId, mediaReady) {
+    LaunchedEffect(callId, pcReady) {
         if (callId.isBlank()) return@LaunchedEffect
         launch {
             signalingRepo.observeCallStatus(callId).collect { status ->
@@ -208,11 +214,11 @@ fun AudioCallScreen(
                         onEndCall()
                     }
                     "connecting" -> callState = CallState.CONNECTING
-                    else -> if (callState == CallState.CALLING) callState = CallState.RINGING
+                    else -> if (isCaller && callState == CallState.CALLING) callState = CallState.RINGING
                 }
             }
         }
-        if (!mediaReady) return@LaunchedEffect
+        if (!pcReady) return@LaunchedEffect
         launch {
             signalingRepo.observeIceCandidates(callId, fromCaller = !isCaller).collect { ice ->
                 webRtcManager.addRemoteIceCandidate(ice.sdpMid, ice.sdpMLineIndex, ice.sdp)

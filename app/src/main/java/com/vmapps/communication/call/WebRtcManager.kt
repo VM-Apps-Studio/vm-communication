@@ -32,9 +32,9 @@ data class TurnServerConfig(
 
 /**
  * Crash-safe lazy WebRTC manager for 1-to-1 audio & video calls.
- * Native PeerConnectionFactory and EglBase are initialized ONLY after runtime
- * audio/camera permissions are granted, and every JNI call is guarded so devices
- * without full WebRTC support fail gracefully instead of crashing the app.
+ * - Buffers remote ICE candidates until remote SDP is applied (prevents stuck "Connecting…").
+ * - Waits for setLocalDescription() success before emitting offer/answer SDP.
+ * - Retains remote/local VideoTracks so late-bound SurfaceViewRenderers always receive frames.
  */
 class WebRtcManager(
     private val context: Context,
@@ -58,7 +58,14 @@ class WebRtcManager(
     private var videoSource: VideoSource? = null
     private var localAudioTrack: AudioTrack? = null
     private var localVideoTrack: VideoTrack? = null
+    private var remoteVideoTrack: VideoTrack? = null
+    private var localVideoSink: SurfaceViewRenderer? = null
     private var remoteVideoSink: SurfaceViewRenderer? = null
+
+    private var remoteDescriptionSet = false
+    private val pendingIceLock = Any()
+    private val pendingRemoteIce = mutableListOf<IceCandidate>()
+
     private var initialized = false
     private var released = false
 
@@ -163,17 +170,23 @@ class WebRtcManager(
             }
         }
 
-        if (localSink != null && localVideoTrack != null) {
-            runCatching { localVideoTrack?.addSink(localSink) }
+        if (localSink != null) {
+            attachLocalSink(localSink)
+        } else {
+            localVideoSink?.let { sink ->
+                runCatching { localVideoTrack?.addSink(sink) }
+            }
         }
     }
 
     fun attachLocalSink(sink: SurfaceViewRenderer) {
+        localVideoSink = sink
         runCatching { localVideoTrack?.addSink(sink) }
     }
 
     fun attachRemoteSink(sink: SurfaceViewRenderer) {
         remoteVideoSink = sink
+        runCatching { remoteVideoTrack?.addSink(sink) }
     }
 
     private fun createCameraCapturer(): CameraVideoCapturer? = runCatching {
@@ -209,6 +222,22 @@ class WebRtcManager(
                     if (state != null) onConnectionStateChange(state)
                 }
 
+                override fun onConnectionChange(newState: PeerConnection.PeerConnectionState?) {
+                    when (newState) {
+                        PeerConnection.PeerConnectionState.CONNECTING ->
+                            onConnectionStateChange(PeerConnection.IceConnectionState.CHECKING)
+                        PeerConnection.PeerConnectionState.CONNECTED ->
+                            onConnectionStateChange(PeerConnection.IceConnectionState.CONNECTED)
+                        PeerConnection.PeerConnectionState.DISCONNECTED ->
+                            onConnectionStateChange(PeerConnection.IceConnectionState.DISCONNECTED)
+                        PeerConnection.PeerConnectionState.FAILED ->
+                            onConnectionStateChange(PeerConnection.IceConnectionState.FAILED)
+                        PeerConnection.PeerConnectionState.CLOSED ->
+                            onConnectionStateChange(PeerConnection.IceConnectionState.CLOSED)
+                        else -> Unit
+                    }
+                }
+
                 override fun onIceConnectionReceivingChange(receiving: Boolean) = Unit
 
                 override fun onIceGatheringChange(state: PeerConnection.IceGatheringState?) = Unit
@@ -220,7 +249,10 @@ class WebRtcManager(
                 override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>?) = Unit
 
                 override fun onAddStream(stream: MediaStream?) {
+                    stream?.audioTracks?.forEach { runCatching { it.setEnabled(true) } }
                     val track = stream?.videoTracks?.firstOrNull() ?: return
+                    remoteVideoTrack = track
+                    runCatching { track.setEnabled(true) }
                     remoteVideoSink?.let { runCatching { track.addSink(it) } }
                     onRemoteVideoTrack(track)
                 }
@@ -233,7 +265,11 @@ class WebRtcManager(
 
                 override fun onAddTrack(receiver: RtpReceiver?, streams: Array<out MediaStream>?) {
                     val track = receiver?.track()
-                    if (track is VideoTrack) {
+                    if (track is AudioTrack) {
+                        runCatching { track.setEnabled(true) }
+                    } else if (track is VideoTrack) {
+                        remoteVideoTrack = track
+                        runCatching { track.setEnabled(true) }
                         remoteVideoSink?.let { runCatching { track.addSink(it) } }
                         onRemoteVideoTrack(track)
                     }
@@ -256,8 +292,13 @@ class WebRtcManager(
             pc.createOffer(object : SimpleSdpObserver() {
                 override fun onCreateSuccess(sdp: SessionDescription?) {
                     if (sdp == null) return
-                    runCatching { pc.setLocalDescription(SimpleSdpObserver(), sdp) }
-                    onSdpCreated(sdp)
+                    runCatching {
+                        pc.setLocalDescription(object : SimpleSdpObserver() {
+                            override fun onSetSuccess() {
+                                onSdpCreated(sdp)
+                            }
+                        }, sdp)
+                    }
                 }
             }, constraints)
         }
@@ -273,8 +314,13 @@ class WebRtcManager(
             pc.createAnswer(object : SimpleSdpObserver() {
                 override fun onCreateSuccess(sdp: SessionDescription?) {
                     if (sdp == null) return
-                    runCatching { pc.setLocalDescription(SimpleSdpObserver(), sdp) }
-                    onSdpCreated(sdp)
+                    runCatching {
+                        pc.setLocalDescription(object : SimpleSdpObserver() {
+                            override fun onSetSuccess() {
+                                onSdpCreated(sdp)
+                            }
+                        }, sdp)
+                    }
                 }
             }, constraints)
         }
@@ -288,6 +334,13 @@ class WebRtcManager(
         runCatching {
             pc.setRemoteDescription(object : SimpleSdpObserver() {
                 override fun onSetSuccess() {
+                    val toFlush = synchronized(pendingIceLock) {
+                        remoteDescriptionSet = true
+                        pendingRemoteIce.toList().also { pendingRemoteIce.clear() }
+                    }
+                    toFlush.forEach { candidate ->
+                        runCatching { pc.addIceCandidate(candidate) }
+                    }
                     onSet()
                 }
             }, SessionDescription(sdpType, sdp))
@@ -296,8 +349,17 @@ class WebRtcManager(
 
     fun addRemoteIceCandidate(sdpMid: String, sdpMLineIndex: Int, sdp: String) {
         if (sdp.isBlank()) return
-        runCatching {
-            peerConnection?.addIceCandidate(IceCandidate(sdpMid, sdpMLineIndex, sdp))
+        val candidate = IceCandidate(sdpMid, sdpMLineIndex, sdp)
+        val shouldBuffer = synchronized(pendingIceLock) {
+            if (!remoteDescriptionSet) {
+                pendingRemoteIce.add(candidate)
+                true
+            } else {
+                false
+            }
+        }
+        if (!shouldBuffer) {
+            runCatching { peerConnection?.addIceCandidate(candidate) }
         }
     }
 
@@ -323,6 +385,13 @@ class WebRtcManager(
     fun release() {
         if (released) return
         released = true
+        synchronized(pendingIceLock) {
+            pendingRemoteIce.clear()
+            remoteDescriptionSet = false
+        }
+        remoteVideoTrack = null
+        localVideoSink = null
+        remoteVideoSink = null
         runCatching { videoCapturer?.stopCapture() }
         runCatching { videoCapturer?.dispose() }
         videoCapturer = null

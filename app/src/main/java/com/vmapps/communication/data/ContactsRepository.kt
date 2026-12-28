@@ -132,6 +132,19 @@ class ContactsRepository(
         chatId
     }
 
+    suspend fun deleteContact(otherUid: String): Result<Unit> = deleteContacts(listOf(otherUid))
+
+    suspend fun deleteContacts(otherUids: Collection<String>): Result<Unit> = runCatching {
+        val uid = myUid ?: error("Not signed in")
+        val clean = otherUids.filter { it.isNotBlank() }.distinct()
+        if (clean.isEmpty()) return@runCatching
+        val batch = db.batch()
+        clean.forEach { targetUid ->
+            batch.delete(db.collection("users").document(uid).collection("contacts").document(targetUid))
+        }
+        batch.commit().await()
+    }
+
     suspend fun blockUser(entry: ContactEntry): Result<Unit> = runCatching {
         val uid = myUid ?: error("Not signed in")
         val blocked = entry.copy(state = "blocked")

@@ -37,6 +37,28 @@ class AuthRepository(
         if (!snap.exists()) null else snap.toObject(UserProfile::class.java)
     }
 
+    fun observeMyProfile(): Flow<UserProfile?> = callbackFlow {
+        val uid = auth.currentUser?.uid
+        if (uid.isNullOrBlank()) {
+            trySend(null)
+            close()
+            return@callbackFlow
+        }
+        val reg = db.collection("users").document(uid)
+            .addSnapshotListener { snap, err ->
+                if (err != null) return@addSnapshotListener
+                trySend(if (snap != null && snap.exists()) snap.toObject(UserProfile::class.java) else null)
+            }
+        awaitClose { reg.remove() }
+    }
+
+    suspend fun updatePhotoUrl(photoUrl: String): Result<Unit> = runCatching {
+        val user = auth.currentUser ?: error("Not signed in")
+        db.collection("users").document(user.uid)
+            .set(mapOf("photoUrl" to photoUrl), SetOptions.merge())
+            .await()
+    }
+
     suspend fun claimHandleAndSaveProfile(name: String, handleRaw: String, about: String): Result<Unit> = runCatching {
         val user = auth.currentUser ?: error("Not signed in")
         val uid = user.uid
