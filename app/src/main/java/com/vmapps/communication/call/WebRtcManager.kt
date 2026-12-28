@@ -1,7 +1,10 @@
 package com.vmapps.communication.call
 
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.os.Build
 import com.vmapps.communication.util.AppLog
 import org.webrtc.AudioSource
 import org.webrtc.AudioTrack
@@ -68,6 +71,8 @@ class WebRtcManager(
     private val pendingRemoteIce = mutableListOf<IceCandidate>()
 
     private var initialized = false
+    private var audioFocusRequest: AudioFocusRequest? = null
+    private var lastReportedState: PeerConnection.IceConnectionState? = null
     private var released = false
 
     fun ensureInitialized(): Boolean {
@@ -142,6 +147,21 @@ class WebRtcManager(
             audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
             @Suppress("DEPRECATION")
             audioManager.isSpeakerphoneOn = isVideo
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val attrs = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+                val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+                    .setAudioAttributes(attrs)
+                    .setOnAudioFocusChangeListener { }
+                    .build()
+                audioFocusRequest = req
+                audioManager.requestAudioFocus(req)
+            } else {
+                @Suppress("DEPRECATION")
+                audioManager.requestAudioFocus(null, AudioManager.STREAM_VOICE_CALL, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+            }
         }
 
         if (localAudioTrack == null) {
@@ -221,23 +241,26 @@ class WebRtcManager(
                 override fun onSignalingChange(state: PeerConnection.SignalingState?) = Unit
 
                 override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) {
-                    if (state != null) onConnectionStateChange(state)
+                    if (state == null || state == lastReportedState) return
+                    // Avoid redundant flicker if already connected and only checking alternates
+                    if (lastReportedState == PeerConnection.IceConnectionState.CONNECTED && state == PeerConnection.IceConnectionState.CHECKING) {
+                        return
+                    }
+                    lastReportedState = state
+                    onConnectionStateChange(state)
                 }
 
                 override fun onConnectionChange(newState: PeerConnection.PeerConnectionState?) {
-                    when (newState) {
-                        PeerConnection.PeerConnectionState.CONNECTING ->
-                            onConnectionStateChange(PeerConnection.IceConnectionState.CHECKING)
-                        PeerConnection.PeerConnectionState.CONNECTED ->
-                            onConnectionStateChange(PeerConnection.IceConnectionState.CONNECTED)
-                        PeerConnection.PeerConnectionState.DISCONNECTED ->
-                            onConnectionStateChange(PeerConnection.IceConnectionState.DISCONNECTED)
-                        PeerConnection.PeerConnectionState.FAILED ->
-                            onConnectionStateChange(PeerConnection.IceConnectionState.FAILED)
-                        PeerConnection.PeerConnectionState.CLOSED ->
-                            onConnectionStateChange(PeerConnection.IceConnectionState.CLOSED)
-                        else -> Unit
+                    val mapped = when (newState) {
+                        PeerConnection.PeerConnectionState.CONNECTED -> PeerConnection.IceConnectionState.CONNECTED
+                        PeerConnection.PeerConnectionState.DISCONNECTED -> PeerConnection.IceConnectionState.DISCONNECTED
+                        PeerConnection.PeerConnectionState.FAILED -> PeerConnection.IceConnectionState.FAILED
+                        PeerConnection.PeerConnectionState.CLOSED -> PeerConnection.IceConnectionState.CLOSED
+                        else -> return
                     }
+                    if (mapped == lastReportedState) return
+                    lastReportedState = mapped
+                    onConnectionStateChange(mapped)
                 }
 
                 override fun onIceConnectionReceivingChange(receiving: Boolean) = Unit
@@ -268,7 +291,10 @@ class WebRtcManager(
                 override fun onAddTrack(receiver: RtpReceiver?, streams: Array<out MediaStream>?) {
                     val track = receiver?.track()
                     if (track is AudioTrack) {
-                        runCatching { track.setEnabled(true) }
+                        runCatching {
+                            track.setEnabled(true)
+                            track.setVolume(1.0)
+                        }
                     } else if (track is VideoTrack) {
                         remoteVideoTrack = track
                         runCatching { track.setEnabled(true) }
@@ -416,6 +442,13 @@ class WebRtcManager(
         eglBase = null
         runCatching {
             audioManager.mode = AudioManager.MODE_NORMAL
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                audioFocusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
+                audioFocusRequest = null
+            } else {
+                @Suppress("DEPRECATION")
+                audioManager.abandonAudioFocus(null)
+            }
             @Suppress("DEPRECATION")
             audioManager.isSpeakerphoneOn = false
         }

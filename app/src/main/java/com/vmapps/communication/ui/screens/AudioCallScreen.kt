@@ -73,6 +73,9 @@ fun AudioCallScreen(
     var answerSent by remember { mutableStateOf(false) }
     var offerApplied by remember { mutableStateOf(false) }
     var iceRestartAttempted by remember { mutableStateOf(false) }
+    var callStarted by remember { mutableStateOf(false) }
+    var endedHandled by remember { mutableStateOf(false) }
+    var disconnectDebounceActive by remember { mutableStateOf(false) }
 
     val requiredPermissions = remember(isVideo) {
         if (isVideo) {
@@ -108,6 +111,10 @@ fun AudioCallScreen(
 
     DisposableEffect(Unit) {
         onDispose {
+            if (!endedHandled && callId.isNotBlank()) {
+                endedHandled = true
+                signalingRepo.endCallImmediately(callId, "ended")
+            }
             tonePlayer.stopAll()
             webRtcManager.release()
         }
@@ -133,7 +140,8 @@ fun AudioCallScreen(
             webRtcManager.startLocalMedia(isVideo = isVideo)
         }
 
-        val activeId = if (isCaller && callId.isBlank() && callerUid.isNotBlank()) {
+        val activeId = if (isCaller && !callStarted && callId.isBlank() && callerUid.isNotBlank()) {
+            callStarted = true
             signalingRepo.startCall(
                 chatId = chatId,
                 callerUid = callerUid,
@@ -171,20 +179,48 @@ fun AudioCallScreen(
             },
             onConnectionStateChange = { iceState ->
                 when (iceState) {
-                    PeerConnection.IceConnectionState.CHECKING -> callState = CallState.CONNECTING
+                    PeerConnection.IceConnectionState.CHECKING -> {
+                        if (callState != CallState.CONNECTED) {
+                            callState = CallState.CONNECTING
+                        }
+                    }
                     PeerConnection.IceConnectionState.CONNECTED,
-                    PeerConnection.IceConnectionState.COMPLETED -> callState = CallState.CONNECTED
-                    PeerConnection.IceConnectionState.DISCONNECTED -> callState = CallState.RECONNECTING
+                    PeerConnection.IceConnectionState.COMPLETED -> {
+                        disconnectDebounceActive = false
+                        callState = CallState.CONNECTED
+                    }
+                    PeerConnection.IceConnectionState.DISCONNECTED -> {
+                        // Wait 2.5s before showing Reconnecting to avoid brief jitter flicker
+                        if (callState == CallState.CONNECTED && !disconnectDebounceActive) {
+                            disconnectDebounceActive = true
+                            scope.launch {
+                                delay(2500L)
+                                if (disconnectDebounceActive && callState == CallState.CONNECTED) {
+                                    callState = CallState.RECONNECTING
+                                }
+                            }
+                        } else if (callState != CallState.CONNECTED) {
+                            callState = CallState.RECONNECTING
+                        }
+                    }
                     PeerConnection.IceConnectionState.FAILED -> {
                         if (!iceRestartAttempted) {
                             iceRestartAttempted = true
                             callState = CallState.RECONNECTING
                             webRtcManager.restartIce()
-                        } else {
+                        } else if (!endedHandled) {
+                            endedHandled = true
+                            callState = CallState.ENDED
+                            signalingRepo.endCallImmediately(activeId, "ended")
+                            onEndCall()
+                        }
+                    }
+                    PeerConnection.IceConnectionState.CLOSED -> {
+                        if (!endedHandled) {
+                            endedHandled = true
                             callState = CallState.ENDED
                         }
                     }
-                    PeerConnection.IceConnectionState.CLOSED -> callState = CallState.ENDED
                     else -> Unit
                 }
             },
@@ -209,9 +245,12 @@ fun AudioCallScreen(
                     "accepted", "connected" -> if (callState != CallState.CONNECTED) {
                         callState = CallState.CONNECTING
                     }
-                    "ended", "declined" -> {
-                        callState = CallState.ENDED
-                        onEndCall()
+                    "ended", "declined", "missed" -> {
+                        if (!endedHandled) {
+                            endedHandled = true
+                            callState = CallState.ENDED
+                            onEndCall()
+                        }
                     }
                     "connecting" -> callState = CallState.CONNECTING
                     else -> if (isCaller && callState == CallState.CALLING) callState = CallState.RINGING
@@ -264,8 +303,11 @@ fun AudioCallScreen(
         if (isCaller && callId.isNotBlank() && (callState == CallState.RINGING || callState == CallState.CALLING)) {
             delay(45_000L)
             if (callState == CallState.RINGING || callState == CallState.CALLING) {
-                signalingRepo.updateCallStatus(callId, "missed")
-                onEndCall()
+                if (!endedHandled) {
+                    endedHandled = true
+                    signalingRepo.endCallImmediately(callId, "missed")
+                    onEndCall()
+                }
             }
         }
     }
@@ -438,9 +480,11 @@ fun AudioCallScreen(
                 }
                 IconButton(
                     onClick = {
-                        scope.launch {
-                            signalingRepo.updateCallStatus(callId, "ended")
+                        if (!endedHandled) {
+                            endedHandled = true
+                            signalingRepo.endCallImmediately(callId, "ended")
                         }
+                        tonePlayer.stopAll()
                         webRtcManager.release()
                         onEndCall()
                     },

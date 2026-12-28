@@ -243,4 +243,7 @@
     <string name="admin_auth_cancelled">Verification cancelled</string>
     <string name="admin_open_confirm_msg">Open the hidden Owner Panel?</string>
     <string name="admin_open_btn">Open Panel</string>
+    <string name="sent_requests">Sent Requests</string>
+    <string name="request_pending">Pending</string>
+    <string name="already_added">Added</string>
 </resources>

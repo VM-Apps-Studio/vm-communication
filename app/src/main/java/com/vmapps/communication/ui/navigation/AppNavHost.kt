@@ -98,8 +98,8 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
         signalingRepo.observeIncomingCall(signedInUid)
     }.collectAsState(initial = null)
 
-    var handledCallId by remember { mutableStateOf("") }
-    val activeIncoming = incomingCall?.takeIf { !isInCall && it.callId != handledCallId }
+    var handledCallIds by remember { mutableStateOf(setOf<String>()) }
+    val activeIncoming = incomingCall?.takeIf { !isInCall && it.callId !in handledCallIds }
 
     LaunchedEffect(activeIncoming?.callId) {
         if (activeIncoming != null) {
@@ -155,15 +155,15 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
         IncomingCallOverlay(
             call = activeIncoming,
             onAccept = {
-                handledCallId = activeIncoming.callId
+                handledCallIds = handledCallIds + activeIncoming.callId
                 tonePlayer.stopAll()
                 scope.launch { signalingRepo.updateCallStatus(activeIncoming.callId, "accepted") }
                 navController.navigate("incoming_call/${activeIncoming.callId}/${activeIncoming.chatId}/${activeIncoming.isVideo}")
             },
             onDecline = {
-                handledCallId = activeIncoming.callId
+                handledCallIds = handledCallIds + activeIncoming.callId
                 tonePlayer.stopAll()
-                scope.launch { signalingRepo.updateCallStatus(activeIncoming.callId, "declined") }
+                signalingRepo.endCallImmediately(activeIncoming.callId, "declined")
             }
         )
     }
@@ -174,7 +174,7 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
             onRefresh = { scope.launch { authRepo.fetchMyProfile() } },
             onSignOut = {
                 authRepo.signOut()
-                handledCallId = ""
+                handledCallIds = emptySet()
             }
         )
         return
@@ -380,7 +380,7 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
                 onOpenAdminPanel = { navController.navigate("admin_panel") },
                 onSignedOut = {
                     pendingLoginBanner = null
-                    handledCallId = ""
+                    handledCallIds = emptySet()
                     navController.navigate("login") {
                         popUpTo(0) { inclusive = true }
                     }

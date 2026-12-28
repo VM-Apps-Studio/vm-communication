@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Share
@@ -75,6 +76,7 @@ fun ContactsScreen(
     var searchInput by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
     var foundUser by remember { mutableStateOf<UserProfile?>(null) }
+    var sentRequests by remember { mutableStateOf<List<UserProfile>>(emptyList()) }
     var statusMsg by remember { mutableStateOf<String?>(null) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var showQrDialog by remember { mutableStateOf(false) }
@@ -129,6 +131,12 @@ fun ContactsScreen(
     LaunchedEffect(Unit) {
         authRepo.fetchMyProfile().onSuccess { p ->
             myHandle = p?.handle.orEmpty()
+        }
+    }
+    LaunchedEffect(contacts) {
+        val acceptedUids = contacts.map { it.otherUid }.toSet()
+        if (acceptedUids.isNotEmpty() && sentRequests.any { it.uid in acceptedUids }) {
+            sentRequests = sentRequests.filterNot { it.uid in acceptedUids }
         }
     }
 
@@ -320,24 +328,97 @@ fun ContactsScreen(
                                         Text(target.name.ifBlank { "@${target.handle}" }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                                         Text("@${target.handle}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                                     }
-                                    Button(
-                                        onClick = {
-                                            scope.launch {
-                                                contactsRepo.sendFriendRequest(target)
-                                                    .onSuccess {
-                                                        statusMsg = "$reqSentText (@${target.handle})"
-                                                        foundUser = null
-                                                        searchInput = ""
-                                                    }
-                                                    .onFailure { errorMsg = it.localizedMessage }
+                                    val alreadyContact = contacts.any { it.otherUid == target.uid }
+                                    val alreadySent = sentRequests.any { it.uid == target.uid }
+                                    when {
+                                        alreadyContact -> {
+                                            FilledTonalButton(
+                                                onClick = { },
+                                                enabled = false,
+                                                shape = CircleShape,
+                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                            ) {
+                                                Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(15.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text(stringResource(R.string.already_added), style = MaterialTheme.typography.labelMedium)
                                             }
-                                        },
-                                        shape = CircleShape,
-                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                                        }
+                                        alreadySent -> {
+                                            FilledTonalButton(
+                                                onClick = { },
+                                                enabled = false,
+                                                shape = CircleShape,
+                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                            ) {
+                                                Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(15.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text(stringResource(R.string.request_pending), style = MaterialTheme.typography.labelMedium)
+                                            }
+                                        }
+                                        else -> {
+                                            Button(
+                                                onClick = {
+                                                    scope.launch {
+                                                        contactsRepo.sendFriendRequest(target)
+                                                            .onSuccess {
+                                                                statusMsg = "$reqSentText (@${target.handle})"
+                                                                if (sentRequests.none { it.uid == target.uid }) {
+                                                                    sentRequests = listOf(target) + sentRequests
+                                                                }
+                                                            }
+                                                            .onFailure { errorMsg = it.localizedMessage }
+                                                    }
+                                                },
+                                                shape = CircleShape,
+                                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                                            ) {
+                                                Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text(stringResource(R.string.send_request), style = MaterialTheme.typography.labelMedium)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Sent Friend Requests (visible until accepted)
+            if (sentRequests.isNotEmpty() && !selectionMode) {
+                Column {
+                    SettingsSectionHeader("${stringResource(R.string.sent_requests)} (${sentRequests.size})")
+                    SettingsGroupCard {
+                        sentRequests.forEachIndexed { idx, sent ->
+                            if (idx > 0) HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                ProfileAvatar(photoUrl = sent.photoUrl, size = 38.dp)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(sent.name.ifBlank { "@${sent.handle}" }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                                    Text("@${sent.handle}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Surface(
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    shape = CircleShape
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
-                                        Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text(stringResource(R.string.send_request), style = MaterialTheme.typography.labelMedium)
+                                        Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                                        Text(
+                                            text = stringResource(R.string.request_pending),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                                        )
                                     }
                                 }
                             }

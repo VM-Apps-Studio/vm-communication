@@ -243,4 +243,7 @@
     <string name="admin_auth_cancelled">सत्यापन रद्द किया गया</string>
     <string name="admin_open_confirm_msg">क्या हिडन ओनर पैनल खोलना चाहते हैं?</string>
     <string name="admin_open_btn">पैनल खोलें</string>
+    <string name="sent_requests">भेजे गए अनुरोध</string>
+    <string name="request_pending">प्रतीक्षा में</string>
+    <string name="already_added">जुड़े हुए</string>
 </resources>

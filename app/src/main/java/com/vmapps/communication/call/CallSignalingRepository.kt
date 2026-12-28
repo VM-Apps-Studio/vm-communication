@@ -3,7 +3,11 @@ package com.vmapps.communication.call
 import com.google.firebase.firestore.DocumentChange
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
@@ -42,6 +46,21 @@ data class IncomingCall(
 class CallSignalingRepository(
     private val db: FirebaseFirestore = FirebaseFirestore.getInstance()
 ) {
+    private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * Fire-and-forget termination that survives screen dismissal/Back press so the call never stays stuck "ringing".
+     */
+    fun endCallImmediately(callId: String, status: String = "ended") {
+        if (callId.isBlank()) return
+        repoScope.launch {
+            runCatching {
+                db.collection("calls").document(callId)
+                    .update("status", status, "updatedAt", System.currentTimeMillis())
+                    .await()
+            }
+        }
+    }
     suspend fun startCall(
         chatId: String,
         callerUid: String,
@@ -97,7 +116,7 @@ class CallSignalingRepository(
                     trySend(null)
                     return@addSnapshotListener
                 }
-                val cutoff = System.currentTimeMillis() - 300_000L
+                val cutoff = System.currentTimeMillis() - 60_000L
                 val incoming = snap.documents
                     .mapNotNull { doc ->
                         val status = doc.getString("status")?.lowercase().orEmpty()
@@ -158,13 +177,15 @@ class CallSignalingRepository(
     suspend fun sendAnswer(callId: String, type: String, sdp: String) {
         if (callId.isBlank()) return
         runCatching {
-            db.collection("calls").document(callId)
-                .update(
-                    "answer", mapOf("type" to type, "sdp" to sdp),
-                    "status", "connected",
-                    "updatedAt", System.currentTimeMillis()
-                )
-                .await()
+            val docRef = db.collection("calls").document(callId)
+            val snap = docRef.get().await()
+            val cur = snap.getString("status")?.lowercase().orEmpty()
+            if (cur == "ended" || cur == "declined" || cur == "missed") return@runCatching
+            docRef.update(
+                "answer", mapOf("type" to type, "sdp" to sdp),
+                "status", "accepted",
+                "updatedAt", System.currentTimeMillis()
+            ).await()
         }
     }
 
