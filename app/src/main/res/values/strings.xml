@@ -192,4 +192,5 @@
     <string name="typing_indicator">typing…</string>
     <string name="status_online">Online</string>
     <string name="status_last_seen">Last seen %1$s</string>
+    <string name="delete">Delete</string>
 </resources>

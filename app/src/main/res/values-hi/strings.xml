@@ -192,4 +192,5 @@
     <string name="typing_indicator">लिख रहे हैं…</string>
     <string name="status_online">ऑनलाइन</string>
     <string name="status_last_seen">अंतिम बार %1$s</string>
+    <string name="delete">हटाएं</string>
 </resources>
