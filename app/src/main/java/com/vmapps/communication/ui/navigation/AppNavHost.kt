@@ -103,6 +103,7 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
 
     LaunchedEffect(activeIncoming?.callId) {
         if (activeIncoming != null) {
+            signalingRepo.markRinging(activeIncoming.callId)
             tonePlayer.startIncomingRingtone()
         } else {
             tonePlayer.stopAll()

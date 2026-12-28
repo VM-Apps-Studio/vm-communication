@@ -19,6 +19,7 @@ import org.webrtc.MediaConstraints
 import org.webrtc.MediaStream
 import org.webrtc.PeerConnection
 import org.webrtc.PeerConnectionFactory
+import org.webrtc.RtpParameters
 import org.webrtc.RtpReceiver
 import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
@@ -185,7 +186,10 @@ class WebRtcManager(
                 surfaceTextureHelper = SurfaceTextureHelper.create("CaptureThread", egl.eglBaseContext)
                 videoSource = factory.createVideoSource(capturer.isScreencast)
                 capturer.initialize(surfaceTextureHelper, context.applicationContext, videoSource!!.capturerObserver)
-                capturer.startCapture(640, 480, 24)
+                val hdStarted = runCatching { capturer.startCapture(1280, 720, 30) }.isSuccess
+                if (!hdStarted) {
+                    runCatching { capturer.startCapture(640, 480, 30) }
+                }
                 localVideoTrack = factory.createVideoTrack("vm_video_track", videoSource).apply {
                     setEnabled(true)
                 }
@@ -304,8 +308,29 @@ class WebRtcManager(
                 }
             })
 
-            localAudioTrack?.let { pc?.addTrack(it, listOf("vm_stream")) }
-            localVideoTrack?.let { pc?.addTrack(it, listOf("vm_stream")) }
+            localAudioTrack?.let { track ->
+                val sender = pc?.addTrack(track, listOf("vm_stream"))
+                runCatching {
+                    val params = sender?.parameters
+                    if (params != null && params.encodings.isNotEmpty()) {
+                        params.encodings[0].maxBitrateBps = 64_000
+                        sender.parameters = params
+                    }
+                }
+            }
+            localVideoTrack?.let { track ->
+                val sender = pc?.addTrack(track, listOf("vm_stream"))
+                runCatching {
+                    val params = sender?.parameters
+                    if (params != null && params.encodings.isNotEmpty()) {
+                        params.encodings[0].minBitrateBps = 400_000
+                        params.encodings[0].maxBitrateBps = 2_200_000
+                        params.encodings[0].maxFramerate = 30
+                        params.degradationPreference = RtpParameters.DegradationPreference.BALANCED
+                        sender.parameters = params
+                    }
+                }
+            }
             peerConnection = pc
         }
     }

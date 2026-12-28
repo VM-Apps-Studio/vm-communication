@@ -246,4 +246,5 @@
     <string name="sent_requests">भेजे गए अनुरोध</string>
     <string name="request_pending">प्रतीक्षा में</string>
     <string name="already_added">जुड़े हुए</string>
+    <string name="call_calling">कॉल लग रही है…</string>
 </resources>

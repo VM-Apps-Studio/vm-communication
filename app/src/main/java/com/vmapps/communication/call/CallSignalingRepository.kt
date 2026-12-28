@@ -93,7 +93,7 @@ class CallSignalingRepository(
             "callerName" to callerName,
             "participantIds" to participants,
             "isVideo" to isVideo,
-            "status" to "ringing",
+            "status" to "calling",
             "createdAt" to System.currentTimeMillis()
         )
         docRef.set(payload).await()
@@ -122,7 +122,7 @@ class CallSignalingRepository(
                         val status = doc.getString("status")?.lowercase().orEmpty()
                         val caller = doc.getString("callerId") ?: doc.getString("callerUid").orEmpty()
                         val createdAt = doc.getLong("createdAt") ?: 0L
-                        if (status == "ringing" && caller.isNotBlank() && caller != myUid && (createdAt == 0L || createdAt >= cutoff)) {
+                        if ((status == "calling" || status == "ringing") && caller.isNotBlank() && caller != myUid && (createdAt == 0L || createdAt >= cutoff)) {
                             IncomingCall(
                                 callId = doc.id,
                                 chatId = doc.getString("chatId").orEmpty(),
@@ -145,6 +145,24 @@ class CallSignalingRepository(
             db.collection("calls").document(callId)
                 .update("status", status, "updatedAt", System.currentTimeMillis())
                 .await()
+        }
+    }
+
+
+    /**
+     * Called by receiver ONLY once their phone is actively showing the incoming call & ringing.
+     * Caller waits for "ringing" before playing ringback tone (true WhatsApp/phone behavior).
+     */
+    fun markRinging(callId: String) {
+        if (callId.isBlank()) return
+        repoScope.launch {
+            runCatching {
+                val docRef = db.collection("calls").document(callId)
+                val snap = docRef.get().await()
+                if (snap.getString("status")?.lowercase() == "calling") {
+                    docRef.update("status", "ringing", "updatedAt", System.currentTimeMillis()).await()
+                }
+            }
         }
     }
 

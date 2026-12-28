@@ -246,4 +246,5 @@
     <string name="sent_requests">Sent Requests</string>
     <string name="request_pending">Pending</string>
     <string name="already_added">Added</string>
+    <string name="call_calling">Calling…</string>
 </resources>

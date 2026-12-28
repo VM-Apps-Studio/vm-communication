@@ -121,7 +121,8 @@ fun AudioCallScreen(
     }
 
     LaunchedEffect(callState, isCaller) {
-        if (isCaller && (callState == CallState.RINGING || callState == CallState.CALLING)) {
+        // Play outgoing ringback ONLY after receiver's phone confirms it is actually ringing
+        if (isCaller && callState == CallState.RINGING) {
             tonePlayer.startOutgoingRingback(this)
         } else {
             tonePlayer.stopAll()
@@ -155,9 +156,7 @@ fun AudioCallScreen(
 
         if (activeId.isBlank()) return@LaunchedEffect
         callId = activeId
-        if (isCaller && callState == CallState.CALLING) {
-            callState = CallState.RINGING
-        } else if (!isCaller && callState != CallState.CONNECTED) {
+        if (!isCaller && callState != CallState.CONNECTED) {
             callState = CallState.CONNECTING
         }
 
@@ -253,7 +252,9 @@ fun AudioCallScreen(
                         }
                     }
                     "connecting" -> callState = CallState.CONNECTING
-                    else -> if (isCaller && callState == CallState.CALLING) callState = CallState.RINGING
+                    "ringing" -> if (isCaller && callState == CallState.CALLING) callState = CallState.RINGING
+                    "calling" -> if (isCaller && callState != CallState.CONNECTED && callState != CallState.CONNECTING) callState = CallState.CALLING
+                    else -> Unit
                 }
             }
         }
@@ -315,7 +316,7 @@ fun AudioCallScreen(
     val statusText = when {
         permissionDenied -> stringResource(R.string.call_permission_required)
         mediaError != null -> mediaError!!
-        callState == CallState.CALLING -> stringResource(R.string.call_connecting)
+        callState == CallState.CALLING -> stringResource(R.string.call_calling)
         callState == CallState.RINGING -> stringResource(R.string.call_ringing)
         callState == CallState.CONNECTING || callState == CallState.RECONNECTING -> stringResource(R.string.call_connecting)
         callState == CallState.CONNECTED -> String.format(Locale.US, "%02d:%02d", elapsedSec / 60, elapsedSec % 60)
