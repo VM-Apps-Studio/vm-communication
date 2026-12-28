@@ -69,7 +69,6 @@
     <string name="message_deleted">यह संदेश हटा दिया गया है</string>
 <string name="edited">संपादित</string>
 <string name="audio_call">ऑडियो कॉल</string>
-    <string name="calling">कॉल लग रही है…</string>
     <string name="mute">म्यूट</string>
     <string name="unmute">अनम्यूट</string>
     <string name="speaker">स्पीकर</string>
@@ -193,4 +192,8 @@
     <string name="status_online">ऑनलाइन</string>
     <string name="status_last_seen">अंतिम बार %1$s</string>
     <string name="delete">हटाएं</string>
+    <string name="edit_message">संपादित करें</string>
+    <string name="editing_message">संपादन</string>
+    <string name="copy_message">कॉपी करें</string>
+    <string name="message_copied">मैसेज कॉपी हो गया</string>
 </resources>

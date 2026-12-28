@@ -3,7 +3,6 @@ package com.vmapps.communication.auth
 import android.app.Activity
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.OAuthProvider
-import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.UserProfileChangeRequest
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
@@ -95,10 +94,6 @@ class AuthRepository(
         }
     }
 
-    suspend fun signInWithGoogle(idToken: String): Result<Unit> = runCatching {
-        val cred = GoogleAuthProvider.getCredential(idToken, null)
-        auth.signInWithCredential(cred).await()
-    }
 
     suspend fun signInWithGoogleOAuth(activity: Activity): Result<Unit> = runCatching {
         val provider = OAuthProvider.newBuilder("google.com").apply {

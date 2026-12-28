@@ -260,6 +260,16 @@ fun AudioCallScreen(
         }
     }
 
+    LaunchedEffect(callId, callState, isCaller) {
+        if (isCaller && callId.isNotBlank() && (callState == CallState.RINGING || callState == CallState.CALLING)) {
+            delay(45_000L)
+            if (callState == CallState.RINGING || callState == CallState.CALLING) {
+                signalingRepo.updateCallStatus(callId, "missed")
+                onEndCall()
+            }
+        }
+    }
+
     val statusText = when {
         permissionDenied -> stringResource(R.string.call_permission_required)
         mediaError != null -> mediaError!!
@@ -387,7 +397,7 @@ fun AudioCallScreen(
                 ) {
                     Icon(
                         imageVector = if (muted) Icons.Default.MicOff else Icons.Default.Mic,
-                        contentDescription = null
+                        contentDescription = stringResource(if (muted) R.string.unmute else R.string.mute)
                     )
                 }
                 if (isVideo) {
@@ -422,7 +432,7 @@ fun AudioCallScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Default.VolumeUp,
-                        contentDescription = null,
+                        contentDescription = stringResource(R.string.speaker),
                         tint = if (speakerOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }

@@ -22,6 +22,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.vmapps.communication.BuildConfig
 import com.vmapps.communication.R
@@ -51,6 +52,10 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
     val presenceManager = remember { PresenceManager() }
     val tonePlayer = remember { CallTonePlayer(activity) }
     val hideLastSeen by prefs.hideLastSeenFlow.collectAsState(initial = false)
+    val hideReadReceipts by prefs.hideReadReceiptsFlow.collectAsState(initial = false)
+    val navBackStack by navController.currentBackStackEntryAsState()
+    val currentRoute = navBackStack?.destination?.route.orEmpty()
+    val isInCall = currentRoute.startsWith("call/") || currentRoute.startsWith("incoming_call/")
     val signedInUid by remember { authRepo.observeCurrentUid() }
         .collectAsState(initial = authRepo.currentUser?.uid.orEmpty())
     val pendingRequests by remember(signedInUid) {
@@ -78,7 +83,7 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
     }.collectAsState(initial = null)
 
     var handledCallId by remember { mutableStateOf("") }
-    val activeIncoming = incomingCall?.takeIf { it.callId != handledCallId }
+    val activeIncoming = incomingCall?.takeIf { !isInCall && it.callId != handledCallId }
 
     LaunchedEffect(activeIncoming?.callId) {
         if (activeIncoming != null) {
@@ -249,6 +254,7 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
                 chatId = chatId,
                 currentUid = uid,
                 chatRepo = chatRepo,
+                hideReadReceipts = hideReadReceipts,
                 onBack = { navController.popBackStack() },
                 onStartCall = { isVideo -> navController.navigate("call/$chatId/$isVideo") }
             )
@@ -259,6 +265,7 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
             val uid = authRepo.currentUser?.uid ?: ""
             val name = authRepo.currentUser?.displayName.orEmpty().ifBlank { authRepo.currentUser?.email.orEmpty() }
             val peerTitle by chatRepo.observeChatTitle(chatId, uid).collectAsState(initial = "")
+            val targetPeerUid = chatId.split("_").firstOrNull { it.isNotBlank() && it != uid }.orEmpty()
             AudioCallScreen(
                 chatId = chatId,
                 callerUid = uid,
@@ -266,6 +273,7 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
                 peerName = peerTitle.ifBlank { stringResource(R.string.app_name) },
                 isVideo = isVideo,
                 signalingRepo = signalingRepo,
+                peerUid = targetPeerUid,
                 onEndCall = { navController.popBackStack() }
             )
         }

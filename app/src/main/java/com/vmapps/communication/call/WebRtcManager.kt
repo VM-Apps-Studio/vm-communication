@@ -2,6 +2,7 @@ package com.vmapps.communication.call
 
 import android.content.Context
 import android.media.AudioManager
+import com.vmapps.communication.util.AppLog
 import org.webrtc.AudioSource
 import org.webrtc.AudioTrack
 import org.webrtc.Camera2Enumerator
@@ -100,6 +101,7 @@ class WebRtcManager(
             true
         } catch (t: Throwable) {
             initError = t.localizedMessage ?: t.javaClass.simpleName
+            AppLog.e("WebRTC", "Init failed: $initError", t)
             initialized = false
             false
         }
@@ -422,7 +424,7 @@ class WebRtcManager(
     private open class SimpleSdpObserver : SdpObserver {
         override fun onCreateSuccess(sdp: SessionDescription?) = Unit
         override fun onSetSuccess() = Unit
-        override fun onCreateFailure(error: String?) = Unit
-        override fun onSetFailure(error: String?) = Unit
+        override fun onCreateFailure(error: String?) { AppLog.e("WebRTC", "SDP create failed: $error") }
+        override fun onSetFailure(error: String?) { AppLog.e("WebRTC", "SDP set failed: $error") }
     }
 }

@@ -172,16 +172,15 @@ class ChatRepository(private val db: FirebaseFirestore = FirebaseFirestore.getIn
         batch.commit().await()
     }
 
-    suspend fun markChatRead(chatId: String, uid: String) {
+    suspend fun markChatRead(chatId: String, uid: String, sendReadReceipt: Boolean = true) {
         if (chatId.isBlank() || uid.isBlank()) return
         runCatching {
+            val updates = mutableMapOf<String, Any>("unreadBy.$uid" to 0)
+            if (sendReadReceipt) {
+                updates["lastReadAt.$uid"] = System.currentTimeMillis()
+            }
             db.collection("chats").document(chatId)
-                .update(
-                    mapOf(
-                        "unreadBy.$uid" to 0,
-                        "lastReadAt.$uid" to System.currentTimeMillis()
-                    )
-                )
+                .update(updates)
                 .await()
         }
     }

@@ -59,7 +59,7 @@ class PresenceManager(
     }
 
     fun observeOnlineMap(uids: Collection<String>): Flow<Map<String, Boolean>> = callbackFlow {
-        val clean = uids.filter { it.isNotBlank() }.distinct().take(30)
+        val clean = uids.filter { it.isNotBlank() }.distinct()
         if (clean.isEmpty()) {
             trySend(emptyMap())
             close()

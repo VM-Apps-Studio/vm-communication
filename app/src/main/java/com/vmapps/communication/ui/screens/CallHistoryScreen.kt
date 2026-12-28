@@ -266,11 +266,16 @@ fun CallHistoryScreen(
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
 
+            PullToRefreshBox(
+                isRefreshing = isRefreshing,
+                onRefresh = triggerRefresh,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
             if (displayedCalls.isEmpty()) {
                 Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
+                    modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
                     EmptyStateCard(
@@ -281,9 +286,7 @@ fun CallHistoryScreen(
                 }
             } else {
                 LazyColumn(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
+                    modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(vertical = 8.dp)
                 ) {
                     itemsIndexed(displayedCalls, key = { _, c -> c.callId }) { idx, entry ->
@@ -319,6 +322,7 @@ fun CallHistoryScreen(
                         }
                     }
                 }
+            }
             }
         }
     }

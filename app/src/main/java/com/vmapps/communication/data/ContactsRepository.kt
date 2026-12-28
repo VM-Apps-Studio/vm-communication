@@ -137,7 +137,7 @@ class ContactsRepository(
      * so renaming or changing a profile photo updates everywhere immediately.
      */
     fun observeUserProfiles(uids: Collection<String>): Flow<Map<String, UserProfile>> = callbackFlow {
-        val clean = uids.filter { it.isNotBlank() }.distinct().take(30)
+        val clean = uids.filter { it.isNotBlank() }.distinct()
         if (clean.isEmpty()) {
             trySend(emptyMap())
             close()
@@ -158,8 +158,6 @@ class ContactsRepository(
         }
         awaitClose { registrations.forEach { it.remove() } }
     }
-
-    suspend fun deleteContact(otherUid: String): Result<Unit> = deleteContacts(listOf(otherUid))
 
     suspend fun deleteContacts(otherUids: Collection<String>): Result<Unit> = runCatching {
         val uid = myUid ?: error("Not signed in")

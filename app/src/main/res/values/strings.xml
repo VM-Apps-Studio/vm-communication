@@ -69,7 +69,6 @@
     <string name="message_deleted">This message was deleted</string>
 <string name="edited">edited</string>
 <string name="audio_call">Audio Call</string>
-    <string name="calling">Calling…</string>
     <string name="mute">Mute</string>
     <string name="unmute">Unmute</string>
     <string name="speaker">Speaker</string>
@@ -193,4 +192,8 @@
     <string name="status_online">Online</string>
     <string name="status_last_seen">Last seen %1$s</string>
     <string name="delete">Delete</string>
+    <string name="edit_message">Edit</string>
+    <string name="editing_message">Editing</string>
+    <string name="copy_message">Copy</string>
+    <string name="message_copied">Message copied</string>
 </resources>

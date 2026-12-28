@@ -21,7 +21,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -42,6 +46,7 @@ fun ChatScreen(
     chatId: String,
     currentUid: String,
     chatRepo: ChatRepository,
+    hideReadReceipts: Boolean = false,
     onBack: () -> Unit,
     onStartCall: (isVideo: Boolean) -> Unit = {}
 ) {
@@ -64,7 +69,11 @@ fun ChatScreen(
 
     var input by remember { mutableStateOf("") }
     var replyingTo by remember { mutableStateOf<ChatMessage?>(null) }
+    var editingMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var selectedMessage by remember { mutableStateOf<ChatMessage?>(null) }
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val copiedMsg = stringResource(R.string.message_copied)
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
 
@@ -72,8 +81,8 @@ fun ChatScreen(
         messages.filter { currentUid !in it.deletedFor }
     }
 
-    LaunchedEffect(chatId, currentUid, messages.size) {
-        chatRepo.markChatRead(chatId, currentUid)
+    LaunchedEffect(chatId, currentUid, messages.size, hideReadReceipts) {
+        chatRepo.markChatRead(chatId, currentUid, sendReadReceipt = !hideReadReceipts)
     }
 
     LaunchedEffect(visibleMessages.size) {
@@ -253,6 +262,27 @@ fun ChatScreen(
                 }
             }
 
+            if (editingMessage != null) {
+                Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "${stringResource(R.string.editing_message)}: ${editingMessage!!.text}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            maxLines = 1,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = { editingMessage = null; input = "" }, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+            }
+
             if (replyingTo != null) {
                 Surface(color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
                     Row(
@@ -296,11 +326,19 @@ fun ChatScreen(
                     FilledIconButton(
                         onClick = {
                             val text = input
+                            val editTarget = editingMessage
                             val replyText = replyingTo?.text
                             input = ""
                             replyingTo = null
+                            editingMessage = null
                             presenceManager.setTyping(chatId, currentUid, false)
-                            scope.launch { chatRepo.sendMessage(chatId, currentUid, text, replyText) }
+                            scope.launch {
+                                if (editTarget != null) {
+                                    chatRepo.editMessage(chatId, editTarget.id, text)
+                                } else {
+                                    chatRepo.sendMessage(chatId, currentUid, text, replyText)
+                                }
+                            }
                         },
                         enabled = input.isNotBlank(),
                         shape = CircleShape,
@@ -338,11 +376,24 @@ fun ChatScreen(
                         replyingTo = msg
                         selectedMessage = null
                     }) { Text(stringResource(R.string.reply)) }
+                    if (!msg.deletedForEveryone && msg.text.isNotBlank()) {
+                        TextButton(onClick = {
+                            clipboard.setText(AnnotatedString(msg.text))
+                            Toast.makeText(context, copiedMsg, Toast.LENGTH_SHORT).show()
+                            selectedMessage = null
+                        }) { Text(stringResource(R.string.copy_message)) }
+                    }
                     TextButton(onClick = {
                         scope.launch { chatRepo.deleteForMe(chatId, msg.id, currentUid) }
                         selectedMessage = null
                     }) { Text(stringResource(R.string.delete_for_me)) }
                     if (msg.senderId == currentUid && !msg.deletedForEveryone) {
+                        TextButton(onClick = {
+                            replyingTo = null
+                            editingMessage = msg
+                            input = msg.text
+                            selectedMessage = null
+                        }) { Text(stringResource(R.string.edit_message)) }
                         TextButton(onClick = {
                             scope.launch { chatRepo.deleteForEveryone(chatId, msg.id) }
                             selectedMessage = null
