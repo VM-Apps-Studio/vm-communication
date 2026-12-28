@@ -18,7 +18,9 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -35,8 +37,10 @@ import com.vmapps.communication.chat.ChatRepository
 import com.vmapps.communication.data.ContactsRepository
 import com.vmapps.communication.ui.components.CompactFilterChipRow
 import com.vmapps.communication.ui.components.EmptyStateCard
+import com.vmapps.communication.ui.components.ProfileAvatar
 import com.vmapps.communication.ui.components.SoftTextField
 import com.vmapps.communication.ui.components.VmBottomBar
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -63,20 +67,43 @@ fun ChatsListScreen(
     val deleteFailedMsg = stringResource(R.string.delete_failed)
     val deletedMsg = stringResource(R.string.deleted_count)
 
-    val rawChats by remember(currentUid) {
+    var refreshTick by remember { mutableIntStateOf(0) }
+    var isRefreshing by remember { mutableStateOf(false) }
+
+    val triggerRefresh: () -> Unit = {
+        if (!isRefreshing) {
+            isRefreshing = true
+            refreshTick += 1
+            scope.launch {
+                delay(450L)
+                isRefreshing = false
+            }
+        }
+    }
+
+    val rawChats by remember(currentUid, refreshTick) {
         chatRepo.observeMyChats(currentUid)
     }.collectAsState(initial = emptyList())
-    val contacts by contactsRepo.observeMyContacts().collectAsState(initial = emptyList())
+    val contacts by remember(refreshTick) {
+        contactsRepo.observeMyContacts()
+    }.collectAsState(initial = emptyList())
+
+    val peerUids = remember(rawChats, currentUid) {
+        rawChats.mapNotNull { c -> c.members.firstOrNull { it != currentUid } }.distinct()
+    }
+    val peerProfiles by remember(peerUids, refreshTick) {
+        contactsRepo.observeUserProfiles(peerUids)
+    }.collectAsState(initial = emptyMap())
 
     val contactNameMap = remember(contacts) {
         contacts.associate { it.otherUid to it.name.ifBlank { "@${it.handle}" } }
     }
 
-    val displayedChats = remember(rawChats, contactNameMap, searchQuery, selectedFilter) {
+    val displayedChats = remember(rawChats, peerProfiles, contactNameMap, searchQuery, selectedFilter) {
         val q = searchQuery.trim().lowercase()
         rawChats.filter { chat ->
             val otherUid = chat.members.firstOrNull { it != currentUid }
-            val resolvedTitle = otherUid?.let { contactNameMap[it] } ?: chat.title
+            val resolvedTitle = otherUid?.let { id -> peerProfiles[id]?.name?.takeIf { it.isNotBlank() } ?: peerProfiles[id]?.handle?.takeIf { it.isNotBlank() }?.let { "@$it" } ?: contactNameMap[id] } ?: chat.title
             val matchesQuery = q.isEmpty() ||
                 resolvedTitle.lowercase().contains(q) ||
                 chat.lastMessage.lowercase().contains(q)
@@ -144,6 +171,13 @@ fun ChatsListScreen(
                         )
                     },
                     actions = {
+                        IconButton(onClick = triggerRefresh) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = stringResource(R.string.refresh),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         if (displayedChats.isNotEmpty()) {
                             IconButton(onClick = { selectionMode = true; selectedChatIds = emptySet() }) {
                                 Icon(
@@ -243,42 +277,49 @@ fun ChatsListScreen(
                 }
             }
 
-            if (displayedChats.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    EmptyStateCard(
-                        icon = Icons.Default.ChatBubbleOutline,
-                        title = stringResource(R.string.no_chats_title),
-                        subtitle = stringResource(R.string.no_chats_yet),
-                        actionLabel = stringResource(R.string.add_contact),
-                        actionIcon = Icons.Default.PersonAdd,
-                        onAction = { onOpenTab("contacts") }
-                    )
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    contentPadding = PaddingValues(vertical = 6.dp)
-                ) {
-                    itemsIndexed(displayedChats, key = { _, c -> c.id }) { idx, chat ->
-                        val otherUid = chat.members.firstOrNull { it != currentUid }
-                        val resolvedTitle = otherUid?.let { contactNameMap[it] }
-                            ?.takeIf { it.isNotBlank() }
-                            ?: chat.title.ifBlank { stringResource(R.string.chats) }
-                        val isSelected = chat.id in selectedChatIds
-                        ChatListRow(
-                            title = resolvedTitle,
-                            lastMessage = chat.lastMessage,
-                            updatedAt = chat.updatedAt,
-                            unreadCount = chat.unreadCount,
-                            selectionMode = selectionMode,
-                            isSelected = isSelected,
+            PullToRefreshBox(
+                isRefreshing = isRefreshing,
+                onRefresh = triggerRefresh,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                if (displayedChats.isEmpty()) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        EmptyStateCard(
+                            icon = Icons.Default.ChatBubbleOutline,
+                            title = stringResource(R.string.no_chats_title),
+                            subtitle = stringResource(R.string.no_chats_yet),
+                            actionLabel = stringResource(R.string.add_contact),
+                            actionIcon = Icons.Default.PersonAdd,
+                            onAction = { onOpenTab("contacts") }
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(vertical = 6.dp)
+                    ) {
+                        itemsIndexed(displayedChats, key = { _, c -> c.id }) { idx, chat ->
+                            val otherUid = chat.members.firstOrNull { it != currentUid }
+                            val livePeer = otherUid?.let { peerProfiles[it] }
+                            val resolvedTitle = livePeer?.name?.takeIf { it.isNotBlank() }
+                                ?: livePeer?.handle?.takeIf { it.isNotBlank() }?.let { "@$it" }
+                                ?: otherUid?.let { contactNameMap[it] }?.takeIf { it.isNotBlank() }
+                                ?: chat.title.ifBlank { stringResource(R.string.chats) }
+                            val peerPhoto = livePeer?.photoUrl.orEmpty()
+                            val isSelected = chat.id in selectedChatIds
+                            ChatListRow(
+                                title = resolvedTitle,
+                                photoUrl = peerPhoto,
+                                lastMessage = chat.lastMessage,
+                                updatedAt = chat.updatedAt,
+                                unreadCount = chat.unreadCount,
+                                selectionMode = selectionMode,
+                                isSelected = isSelected,
                             onClick = {
                                 if (selectionMode) {
                                     selectedChatIds = if (isSelected) selectedChatIds - chat.id else selectedChatIds + chat.id
@@ -298,6 +339,7 @@ fun ChatsListScreen(
                             )
                         }
                     }
+                }
                 }
             }
         }
@@ -356,6 +398,7 @@ fun ChatsListScreen(
 @Composable
 private fun ChatListRow(
     title: String,
+    photoUrl: String,
     lastMessage: String,
     updatedAt: Long,
     unreadCount: Int,
@@ -384,28 +427,32 @@ private fun ChatListRow(
                 modifier = Modifier.size(22.dp)
             )
         }
-        Box(
-            modifier = Modifier
-                .size(46.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
-            contentAlignment = Alignment.Center
-        ) {
-            val initial = title.trim().firstOrNull()?.uppercaseChar()?.toString()
-            if (initial != null && initial.first().isLetterOrDigit()) {
-                Text(
-                    text = initial,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Default.Person,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(22.dp)
-                )
+        if (photoUrl.startsWith("data:image/")) {
+            ProfileAvatar(photoUrl = photoUrl, size = 46.dp)
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                val initial = title.trim().firstOrNull()?.uppercaseChar()?.toString()
+                if (initial != null && initial.first().isLetterOrDigit()) {
+                    Text(
+                        text = initial,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Default.Person,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
             }
         }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {

@@ -132,6 +132,33 @@ class ContactsRepository(
         chatId
     }
 
+    /**
+     * Streams live UserProfile updates (name, @handle, WebP photoUrl) for the given peer UIDs
+     * so renaming or changing a profile photo updates everywhere immediately.
+     */
+    fun observeUserProfiles(uids: Collection<String>): Flow<Map<String, UserProfile>> = callbackFlow {
+        val clean = uids.filter { it.isNotBlank() }.distinct().take(30)
+        if (clean.isEmpty()) {
+            trySend(emptyMap())
+            close()
+            return@callbackFlow
+        }
+        val map = mutableMapOf<String, UserProfile>()
+        val registrations = clean.map { targetUid ->
+            db.collection("users").document(targetUid)
+                .addSnapshotListener { snap, err ->
+                    if (err != null) return@addSnapshotListener
+                    if (snap != null && snap.exists()) {
+                        snap.toObject(UserProfile::class.java)?.copy(uid = targetUid)?.let { prof ->
+                            map[targetUid] = prof
+                            trySend(map.toMap())
+                        }
+                    }
+                }
+        }
+        awaitClose { registrations.forEach { it.remove() } }
+    }
+
     suspend fun deleteContact(otherUid: String): Result<Unit> = deleteContacts(listOf(otherUid))
 
     suspend fun deleteContacts(otherUids: Collection<String>): Result<Unit> = runCatching {

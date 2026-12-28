@@ -188,4 +188,5 @@
     <string name="delete_contacts_msg">Remove %1$d selected contact(s) from your list?</string>
     <string name="delete_calls_title">Delete Call Logs</string>
     <string name="delete_calls_msg">Remove %1$d selected call log(s) from your history?</string>
+    <string name="refresh">Refresh</string>
 </resources>

@@ -23,7 +23,9 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Dialpad
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -44,7 +46,9 @@ import com.vmapps.communication.data.ContactEntry
 import com.vmapps.communication.data.ContactsRepository
 import com.vmapps.communication.ui.components.CompactFilterChipRow
 import com.vmapps.communication.ui.components.EmptyStateCard
+import com.vmapps.communication.ui.components.ProfileAvatar
 import com.vmapps.communication.ui.components.VmBottomBar
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -67,9 +71,28 @@ fun CallHistoryScreen(
     val contacts by contactsRepo.observeMyContacts().collectAsState(initial = emptyList())
     val myUid = authRepo.currentUser?.uid.orEmpty()
 
-    val rawCalls by remember(myUid) {
+    var refreshTick by remember { mutableIntStateOf(0) }
+    var isRefreshing by remember { mutableStateOf(false) }
+
+    val triggerRefresh: () -> Unit = {
+        if (!isRefreshing) {
+            isRefreshing = true
+            refreshTick += 1
+            scope.launch {
+                delay(450L)
+                isRefreshing = false
+            }
+        }
+    }
+
+    val rawCalls by remember(myUid, refreshTick) {
         signalingRepo.observeCallHistory(myUid)
     }.collectAsState(initial = emptyList())
+
+    val peerUids = remember(rawCalls) { rawCalls.map { it.peerUid }.filter { it.isNotBlank() }.distinct() }
+    val peerProfiles by remember(peerUids, refreshTick) {
+        contactsRepo.observeUserProfiles(peerUids)
+    }.collectAsState(initial = emptyMap())
 
     val contactNameMap = remember(contacts) {
         contacts.associate { it.otherUid to it.name.ifBlank { "@${it.handle}" } }
@@ -145,6 +168,13 @@ fun CallHistoryScreen(
                         )
                     },
                     actions = {
+                        IconButton(onClick = triggerRefresh) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = stringResource(R.string.refresh),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         if (displayedCalls.isNotEmpty()) {
                             IconButton(onClick = { selectionMode = true; selectedIds = emptySet() }) {
                                 Icon(
@@ -257,12 +287,15 @@ fun CallHistoryScreen(
                     contentPadding = PaddingValues(vertical = 8.dp)
                 ) {
                     itemsIndexed(displayedCalls, key = { _, c -> c.callId }) { idx, entry ->
-                        val resolvedName = contactNameMap[entry.peerUid]
+                        val livePeer = peerProfiles[entry.peerUid]
+                        val resolvedName = livePeer?.name?.takeIf { it.isNotBlank() }
+                            ?: contactNameMap[entry.peerUid]
                             ?: entry.peerName.ifBlank { stringResource(R.string.calls) }
                         val isSelected = entry.callId in selectedIds
                         CallHistoryRow(
                             entry = entry,
                             displayName = resolvedName,
+                            photoUrl = livePeer?.photoUrl.orEmpty(),
                             selectionMode = selectionMode,
                             isSelected = isSelected,
                             onClick = {
@@ -356,6 +389,7 @@ fun CallHistoryScreen(
 private fun CallHistoryRow(
     entry: CallHistoryEntry,
     displayName: String,
+    photoUrl: String,
     selectionMode: Boolean,
     isSelected: Boolean,
     onClick: () -> Unit,
@@ -393,20 +427,7 @@ private fun CallHistoryRow(
                 modifier = Modifier.size(22.dp)
             )
         }
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Default.Person,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.size(22.dp)
-            )
-        }
+        ProfileAvatar(photoUrl = photoUrl, size = 44.dp)
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = displayName,

@@ -188,4 +188,5 @@
     <string name="delete_contacts_msg">क्या %1$d चुने गए संपर्क अपनी लिस्ट से हटाना चाहते हैं?</string>
     <string name="delete_calls_title">कॉल लॉग हटाएं</string>
     <string name="delete_calls_msg">क्या %1$d चुने गए कॉल लॉग अपनी हिस्ट्री से हटाना चाहते हैं?</string>
+    <string name="refresh">रिफ्रेश करें</string>
 </resources>

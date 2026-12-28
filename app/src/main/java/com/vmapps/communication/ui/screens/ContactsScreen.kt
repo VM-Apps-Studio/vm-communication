@@ -24,6 +24,8 @@ import androidx.compose.material.icons.filled.PeopleOutline
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Share
@@ -50,10 +52,12 @@ import com.vmapps.communication.data.ContactEntry
 import com.vmapps.communication.data.ContactsRepository
 import com.vmapps.communication.data.UserProfile
 import com.vmapps.communication.ui.components.EmptyStateCard
+import com.vmapps.communication.ui.components.ProfileAvatar
 import com.vmapps.communication.ui.components.SettingsGroupCard
 import com.vmapps.communication.ui.components.SettingsSectionHeader
 import com.vmapps.communication.ui.components.SoftTextField
 import com.vmapps.communication.ui.components.VmBottomBar
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -74,9 +78,35 @@ fun ContactsScreen(
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var showQrDialog by remember { mutableStateOf(false) }
 
-    val requests by contactsRepo.observeIncomingRequests().collectAsState(initial = emptyList())
-    val contacts by contactsRepo.observeMyContacts().collectAsState(initial = emptyList())
-    val blockedUsers by contactsRepo.observeBlockedUsers().collectAsState(initial = emptyList())
+    var refreshTick by remember { mutableIntStateOf(0) }
+    var isRefreshing by remember { mutableStateOf(false) }
+
+    val triggerRefresh: () -> Unit = {
+        if (!isRefreshing) {
+            isRefreshing = true
+            refreshTick += 1
+            scope.launch {
+                authRepo.fetchMyProfile().onSuccess { p -> myHandle = p?.handle.orEmpty() }
+                delay(450L)
+                isRefreshing = false
+            }
+        }
+    }
+
+    val requests by remember(refreshTick) {
+        contactsRepo.observeIncomingRequests()
+    }.collectAsState(initial = emptyList())
+    val contacts by remember(refreshTick) {
+        contactsRepo.observeMyContacts()
+    }.collectAsState(initial = emptyList())
+    val blockedUsers by remember(refreshTick) {
+        contactsRepo.observeBlockedUsers()
+    }.collectAsState(initial = emptyList())
+
+    val contactUids = remember(contacts) { contacts.map { it.otherUid }.distinct() }
+    val peerProfiles by remember(contactUids, refreshTick) {
+        contactsRepo.observeUserProfiles(contactUids)
+    }.collectAsState(initial = emptyMap())
     var blockTarget by remember { mutableStateOf<ContactEntry?>(null) }
 
     var selectionMode by remember { mutableStateOf(false) }
@@ -172,6 +202,13 @@ fun ContactsScreen(
                         )
                     },
                     actions = {
+                        IconButton(onClick = triggerRefresh) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = stringResource(R.string.refresh),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         if (contacts.isNotEmpty()) {
                             IconButton(onClick = { selectionMode = true; selectedUids = emptySet() }) {
                                 Icon(
@@ -202,10 +239,16 @@ fun ContactsScreen(
             VmBottomBar(currentRoute = "contacts", onNavigate = onOpenTab)
         }
     ) { padding ->
-        Column(
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = triggerRefresh,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+        ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -358,6 +401,10 @@ fun ContactsScreen(
                         contacts.forEachIndexed { idx, entry ->
                             if (idx > 0) HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                             val isSelected = entry.otherUid in selectedUids
+                            val livePeer = peerProfiles[entry.otherUid]
+                            val displayName = livePeer?.name?.takeIf { it.isNotBlank() } ?: entry.name.ifBlank { "@${entry.handle}" }
+                            val displayHandle = livePeer?.handle?.takeIf { it.isNotBlank() } ?: entry.handle
+                            val displayPhoto = livePeer?.photoUrl.orEmpty()
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -371,7 +418,7 @@ fun ContactsScreen(
                                                 selectedUids = if (isSelected) selectedUids - entry.otherUid else selectedUids + entry.otherUid
                                             } else {
                                                 scope.launch {
-                                                    contactsRepo.openOrCreateDirectChat(entry.otherUid, entry.name.ifBlank { "@${entry.handle}" })
+                                                    contactsRepo.openOrCreateDirectChat(entry.otherUid, displayName)
                                                         .onSuccess { chatId -> onOpenChat(chatId) }
                                                 }
                                             }
@@ -394,18 +441,10 @@ fun ContactsScreen(
                                         modifier = Modifier.size(22.dp)
                                     )
                                 }
-                                Box(
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primaryContainer),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(Icons.Default.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
-                                }
+                                ProfileAvatar(photoUrl = displayPhoto, size = 44.dp)
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(entry.name.ifBlank { "@${entry.handle}" }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                                    if (entry.handle.isNotBlank()) Text("@${entry.handle}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(displayName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                                    if (displayHandle.isNotBlank()) Text("@$displayHandle", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 if (!selectionMode) {
                                     Icon(Icons.Default.ChatBubbleOutline, contentDescription = stringResource(R.string.open_chat), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
@@ -461,6 +500,7 @@ fun ContactsScreen(
                     }
                 }
             }
+        }
         }
     }
 
