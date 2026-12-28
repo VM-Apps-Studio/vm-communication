@@ -154,7 +154,11 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
             UserGuideScreen(onBack = { navController.popBackStack() })
         }
         composable("chats") {
+            val uid = authRepo.currentUser?.uid ?: ""
             ChatsListScreen(
+                currentUid = uid,
+                chatRepo = chatRepo,
+                contactsRepo = contactsRepo,
                 onOpenTab = navigateTab,
                 onOpenChat = { chatId -> navController.navigate("chat/$chatId") }
             )
@@ -191,11 +195,12 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
             val isVideo = backStack.arguments?.getString("isVideo")?.toBoolean() ?: false
             val uid = authRepo.currentUser?.uid ?: ""
             val name = authRepo.currentUser?.displayName.orEmpty().ifBlank { authRepo.currentUser?.email.orEmpty() }
+            val peerTitle by chatRepo.observeChatTitle(chatId, uid).collectAsState(initial = "")
             AudioCallScreen(
                 chatId = chatId,
                 callerUid = uid,
                 callerName = name,
-                peerName = stringResource(R.string.app_name),
+                peerName = peerTitle.ifBlank { stringResource(R.string.app_name) },
                 isVideo = isVideo,
                 signalingRepo = signalingRepo,
                 onEndCall = { navController.popBackStack() }

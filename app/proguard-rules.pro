@@ -13,6 +13,8 @@
 # Keep WebRTC native JNI bindings
 -keep class org.webrtc.** { *; }
 -dontwarn org.webrtc.**
+-keep class io.getstream.** { *; }
+-dontwarn io.getstream.**
 
 # Keep ZXing QR generator
 -dontwarn com.google.zxing.**

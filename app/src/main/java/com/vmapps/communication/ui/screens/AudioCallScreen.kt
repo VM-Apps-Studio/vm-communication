@@ -40,6 +40,7 @@ import kotlinx.coroutines.launch
 import org.webrtc.PeerConnection
 import org.webrtc.RendererCommon
 import org.webrtc.SurfaceViewRenderer
+import java.util.Locale
 
 @Composable
 fun AudioCallScreen(
@@ -65,6 +66,8 @@ fun AudioCallScreen(
     var elapsedSec by remember { mutableIntStateOf(0) }
     var hasRemoteVideo by remember { mutableStateOf(false) }
     var permissionDenied by remember { mutableStateOf(false) }
+    var mediaReady by remember { mutableStateOf(false) }
+    var mediaError by remember { mutableStateOf<String?>(null) }
     var answerSent by remember { mutableStateOf(false) }
     var offerApplied by remember { mutableStateOf(false) }
     var iceRestartAttempted by remember { mutableStateOf(false) }
@@ -109,8 +112,14 @@ fun AudioCallScreen(
     LaunchedEffect(permissionsGranted, chatId, callerUid, isVideo) {
         if (!permissionsGranted) return@LaunchedEffect
 
-        webRtcManager.updateTurnConfig(signalingRepo.fetchTurnConfig())
-        webRtcManager.startLocalMedia(isVideo = isVideo)
+        val ready = webRtcManager.ensureInitialized()
+        if (!ready) {
+            mediaError = webRtcManager.initError ?: "Audio/Video engine unavailable"
+        } else {
+            mediaReady = true
+            webRtcManager.updateTurnConfig(signalingRepo.fetchTurnConfig())
+            webRtcManager.startLocalMedia(isVideo = isVideo)
+        }
 
         val activeId = if (isCaller && callId.isBlank() && callerUid.isNotBlank()) {
             signalingRepo.startCall(
@@ -127,6 +136,8 @@ fun AudioCallScreen(
         if (activeId.isBlank()) return@LaunchedEffect
         callId = activeId
         callState = CallState.RINGING
+
+        if (!ready) return@LaunchedEffect
 
         webRtcManager.createPeerConnection(
             onIceCandidate = { candidate ->
@@ -157,15 +168,11 @@ fun AudioCallScreen(
                             callState = CallState.ENDED
                         }
                     }
-                    PeerConnection.IceConnectionState.CLOSED -> {
-                        callState = CallState.ENDED
-                    }
+                    PeerConnection.IceConnectionState.CLOSED -> callState = CallState.ENDED
                     else -> Unit
                 }
             },
-            onRemoteVideoTrack = {
-                hasRemoteVideo = true
-            }
+            onRemoteVideoTrack = { hasRemoteVideo = true }
         )
 
         if (isCaller) {
@@ -177,7 +184,7 @@ fun AudioCallScreen(
         }
     }
 
-    LaunchedEffect(callId) {
+    LaunchedEffect(callId, mediaReady) {
         if (callId.isBlank()) return@LaunchedEffect
         launch {
             signalingRepo.observeCallStatus(callId).collect { status ->
@@ -194,6 +201,7 @@ fun AudioCallScreen(
                 }
             }
         }
+        if (!mediaReady) return@LaunchedEffect
         launch {
             signalingRepo.observeIceCandidates(callId, fromCaller = !isCaller).collect { ice ->
                 webRtcManager.addRemoteIceCandidate(ice.sdpMid, ice.sdpMLineIndex, ice.sdp)
@@ -237,26 +245,31 @@ fun AudioCallScreen(
 
     val statusText = when {
         permissionDenied -> stringResource(R.string.call_permission_required)
+        mediaError != null -> mediaError!!
         callState == CallState.CALLING -> stringResource(R.string.call_connecting)
         callState == CallState.RINGING -> stringResource(R.string.call_ringing)
         callState == CallState.CONNECTING || callState == CallState.RECONNECTING -> stringResource(R.string.call_connecting)
-        callState == CallState.CONNECTED -> String.format("%02d:%02d", elapsedSec / 60, elapsedSec % 60)
+        callState == CallState.CONNECTED -> String.format(Locale.US, "%02d:%02d", elapsedSec / 60, elapsedSec % 60)
         else -> stringResource(R.string.call_ended)
     }
+
+    val eglContext = webRtcManager.eglBase?.eglBaseContext
 
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = if (isVideo && hasRemoteVideo) Color.Black else MaterialTheme.colorScheme.background
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            if (isVideo) {
+            if (isVideo && mediaReady && eglContext != null) {
                 AndroidView(
                     factory = { ctx ->
                         SurfaceViewRenderer(ctx).apply {
-                            init(webRtcManager.eglBase.eglBaseContext, null)
-                            setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
-                            setEnableHardwareScaler(true)
-                            webRtcManager.attachRemoteSink(this)
+                            runCatching {
+                                init(eglContext, null)
+                                setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
+                                setEnableHardwareScaler(true)
+                                webRtcManager.attachRemoteSink(this)
+                            }
                         }
                     },
                     onRelease = { renderer -> runCatching { renderer.release() } },
@@ -283,7 +296,7 @@ fun AudioCallScreen(
                         Icon(
                             imageVector = if (videoEnabled) Icons.Default.Videocam else Icons.Default.Person,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.size(54.dp)
                         )
                     }
@@ -297,7 +310,7 @@ fun AudioCallScreen(
                     Text(
                         text = statusText,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = if (permissionDenied) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                        color = if (permissionDenied || mediaError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                         textAlign = TextAlign.Center
                     )
                 }
@@ -316,16 +329,18 @@ fun AudioCallScreen(
                 )
             }
 
-            if (isVideo && videoEnabled && permissionsGranted) {
+            if (isVideo && videoEnabled && mediaReady && permissionsGranted && eglContext != null) {
                 AndroidView(
                     factory = { ctx ->
                         SurfaceViewRenderer(ctx).apply {
-                            init(webRtcManager.eglBase.eglBaseContext, null)
-                            setMirror(true)
-                            setZOrderMediaOverlay(true)
-                            setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
-                            setEnableHardwareScaler(true)
-                            webRtcManager.attachLocalSink(this)
+                            runCatching {
+                                init(eglContext, null)
+                                setMirror(true)
+                                setZOrderMediaOverlay(true)
+                                setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
+                                setEnableHardwareScaler(true)
+                                webRtcManager.attachLocalSink(this)
+                            }
                         }
                     },
                     onRelease = { renderer -> runCatching { renderer.release() } },

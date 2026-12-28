@@ -37,6 +37,7 @@ fun ChatScreen(
     onStartCall: (isVideo: Boolean) -> Unit = {}
 ) {
     val messages by chatRepo.observeMessages(chatId).collectAsState(initial = emptyList())
+    val peerTitle by chatRepo.observeChatTitle(chatId, currentUid).collectAsState(initial = "")
     var input by remember { mutableStateOf("") }
     var replyingTo by remember { mutableStateOf<ChatMessage?>(null) }
     var selectedMessage by remember { mutableStateOf<ChatMessage?>(null) }
@@ -48,7 +49,7 @@ fun ChatScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = stringResource(R.string.chats),
+                        text = peerTitle.ifBlank { stringResource(R.string.chats) },
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold
                     )

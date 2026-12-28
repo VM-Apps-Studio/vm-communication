@@ -18,6 +18,25 @@ service cloud.firestore {
       match /deviceTokens/{tokenId} {
         allow read, write: if isOwner(uid);
       }
+
+      // Incoming friend requests written by sender (fromUid) and managed by receiver (uid)
+      match /requests/{fromUid} {
+        allow read: if isOwner(uid) || isOwner(fromUid);
+        allow create, update: if isOwner(fromUid) || isOwner(uid);
+        allow delete: if isOwner(uid) || isOwner(fromUid);
+      }
+
+      // Contacts list: owner can read/write; the accepted peer can add themselves on Accept
+      match /contacts/{otherUid} {
+        allow read: if isOwner(uid) || isOwner(otherUid);
+        allow create, update: if isOwner(uid) || isOwner(otherUid);
+        allow delete: if isOwner(uid);
+      }
+
+      // Blocked users list: private to owner
+      match /blocked/{otherUid} {
+        allow read, write: if isOwner(uid);
+      }
     }
 
     match /handles/{handle} {
@@ -27,14 +46,10 @@ service cloud.firestore {
       allow delete: if isSignedIn() && resource.data.uid == request.auth.uid;
     }
 
-    match /contacts/{ownerUid}/list/{otherUid} {
-      allow read: if isOwner(ownerUid) || isOwner(otherUid);
-      allow write: if isOwner(ownerUid) || (isOwner(otherUid) && request.resource.data.state == 'pending');
-    }
-
     match /chats/{chatId} {
-      allow read, update: if isSignedIn() && request.auth.uid in resource.data.members;
+      allow read: if isSignedIn() && (resource == null || request.auth.uid in resource.data.members);
       allow create: if isSignedIn() && request.auth.uid in request.resource.data.members;
+      allow update: if isSignedIn() && request.auth.uid in resource.data.members;
 
       match /messages/{msgId} {
         allow read: if isChatMember(chatId);
