@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.vmapps.communication.data.ProfileImageUtils
 
@@ -29,6 +30,7 @@ fun ProfileAvatar(
     photoUrl: String,
     size: Dp = 52.dp,
     showCameraBadge: Boolean = false,
+    isOnline: Boolean = false,
     isUploading: Boolean = false,
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -85,6 +87,18 @@ fun ProfileAvatar(
                     )
                 }
             }
+        }
+
+        if (isOnline && !showCameraBadge) {
+            val dotSize = (size * 0.28f).coerceIn(10.dp, 14.dp)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .size(dotSize)
+                    .clip(CircleShape)
+                    .background(Color(0xFF22C55E))
+                    .border(1.5.dp, MaterialTheme.colorScheme.surface, CircleShape)
+            )
         }
 
         if (showCameraBadge) {

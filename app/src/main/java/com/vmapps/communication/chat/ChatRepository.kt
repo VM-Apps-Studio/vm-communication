@@ -176,8 +176,28 @@ class ChatRepository(private val db: FirebaseFirestore = FirebaseFirestore.getIn
         if (chatId.isBlank() || uid.isBlank()) return
         runCatching {
             db.collection("chats").document(chatId)
-                .update("unreadBy.$uid", 0)
+                .update(
+                    mapOf(
+                        "unreadBy.$uid" to 0,
+                        "lastReadAt.$uid" to System.currentTimeMillis()
+                    )
+                )
                 .await()
         }
+    }
+
+    fun observePeerLastReadAt(chatId: String, peerUid: String): Flow<Long> = callbackFlow {
+        if (chatId.isBlank() || peerUid.isBlank()) {
+            trySend(0L)
+            close()
+            return@callbackFlow
+        }
+        val listener = db.collection("chats").document(chatId)
+            .addSnapshotListener { snap, _ ->
+                val map = snap?.get("lastReadAt") as? Map<*, *>
+                val ts = (map?.get(peerUid) as? Number)?.toLong() ?: 0L
+                trySend(ts)
+            }
+        awaitClose { listener.remove() }
     }
 }

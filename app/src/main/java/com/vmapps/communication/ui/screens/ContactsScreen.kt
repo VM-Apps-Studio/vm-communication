@@ -50,6 +50,7 @@ import com.vmapps.communication.auth.AuthRepository
 import com.vmapps.communication.chat.QrCodeGenerator
 import com.vmapps.communication.data.ContactEntry
 import com.vmapps.communication.data.ContactsRepository
+import com.vmapps.communication.data.PresenceManager
 import com.vmapps.communication.data.UserProfile
 import com.vmapps.communication.ui.components.EmptyStateCard
 import com.vmapps.communication.ui.components.ProfileAvatar
@@ -104,6 +105,10 @@ fun ContactsScreen(
     }.collectAsState(initial = emptyList())
 
     val contactUids = remember(contacts) { contacts.map { it.otherUid }.distinct() }
+    val presenceManager = remember { PresenceManager() }
+    val onlineMap by remember(contactUids, refreshTick) {
+        presenceManager.observeOnlineMap(contactUids)
+    }.collectAsState(initial = emptyMap())
     val peerProfiles by remember(contactUids, refreshTick) {
         contactsRepo.observeUserProfiles(contactUids)
     }.collectAsState(initial = emptyMap())
@@ -441,7 +446,7 @@ fun ContactsScreen(
                                         modifier = Modifier.size(22.dp)
                                     )
                                 }
-                                ProfileAvatar(photoUrl = displayPhoto, size = 44.dp)
+                                ProfileAvatar(photoUrl = displayPhoto, size = 44.dp, isOnline = onlineMap[entry.otherUid] ?: false)
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(displayName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                                     if (displayHandle.isNotBlank()) Text("@$displayHandle", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

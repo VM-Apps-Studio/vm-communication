@@ -189,4 +189,7 @@
     <string name="delete_calls_title">कॉल लॉग हटाएं</string>
     <string name="delete_calls_msg">क्या %1$d चुने गए कॉल लॉग अपनी हिस्ट्री से हटाना चाहते हैं?</string>
     <string name="refresh">रिफ्रेश करें</string>
+    <string name="typing_indicator">लिख रहे हैं…</string>
+    <string name="status_online">ऑनलाइन</string>
+    <string name="status_last_seen">अंतिम बार %1$s</string>
 </resources>

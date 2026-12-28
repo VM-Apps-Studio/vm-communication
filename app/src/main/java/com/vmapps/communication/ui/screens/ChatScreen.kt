@@ -5,6 +5,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -12,11 +13,14 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Done
+import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -24,8 +28,13 @@ import androidx.compose.ui.unit.dp
 import com.vmapps.communication.R
 import com.vmapps.communication.chat.ChatRepository
 import com.vmapps.communication.data.ChatMessage
+import com.vmapps.communication.data.PresenceManager
 import com.vmapps.communication.ui.components.SoftTextField
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -36,15 +45,73 @@ fun ChatScreen(
     onBack: () -> Unit,
     onStartCall: (isVideo: Boolean) -> Unit = {}
 ) {
+    val presenceManager = remember { PresenceManager() }
+    val otherUid = remember(chatId, currentUid) {
+        chatId.split("_").firstOrNull { it.isNotBlank() && it != currentUid }.orEmpty()
+    }
+
     val messages by chatRepo.observeMessages(chatId).collectAsState(initial = emptyList())
     val peerTitle by chatRepo.observeChatTitle(chatId, currentUid).collectAsState(initial = "")
+    val peerOnlineState by remember(otherUid) {
+        presenceManager.observeOnline(otherUid)
+    }.collectAsState(initial = false to 0L)
+    val peerTyping by remember(chatId, otherUid) {
+        presenceManager.observeTyping(chatId, otherUid)
+    }.collectAsState(initial = false)
+    val peerLastReadAt by remember(chatId, otherUid) {
+        chatRepo.observePeerLastReadAt(chatId, otherUid)
+    }.collectAsState(initial = 0L)
+
     var input by remember { mutableStateOf("") }
     var replyingTo by remember { mutableStateOf<ChatMessage?>(null) }
     var selectedMessage by remember { mutableStateOf<ChatMessage?>(null) }
     val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+
+    val visibleMessages = remember(messages, currentUid) {
+        messages.filter { currentUid !in it.deletedFor }
+    }
 
     LaunchedEffect(chatId, currentUid, messages.size) {
         chatRepo.markChatRead(chatId, currentUid)
+    }
+
+    LaunchedEffect(visibleMessages.size) {
+        if (visibleMessages.isNotEmpty()) {
+            runCatching { listState.animateScrollToItem(visibleMessages.lastIndex) }
+        }
+    }
+
+    // Debounced typing indicator broadcast
+    LaunchedEffect(input, chatId, currentUid) {
+        if (chatId.isBlank() || currentUid.isBlank()) return@LaunchedEffect
+        if (input.isNotBlank()) {
+            presenceManager.setTyping(chatId, currentUid, true)
+            delay(2500L)
+            presenceManager.setTyping(chatId, currentUid, false)
+        } else {
+            presenceManager.setTyping(chatId, currentUid, false)
+        }
+    }
+
+    DisposableEffect(chatId, currentUid) {
+        onDispose {
+            if (chatId.isNotBlank() && currentUid.isNotBlank()) {
+                presenceManager.setTyping(chatId, currentUid, false)
+            }
+        }
+    }
+
+    val isOnline = peerOnlineState.first
+    val lastSeenMs = peerOnlineState.second
+    val subtitleText = when {
+        peerTyping -> stringResource(R.string.typing_indicator)
+        isOnline -> stringResource(R.string.status_online)
+        lastSeenMs > 0L -> stringResource(
+            R.string.status_last_seen,
+            SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(lastSeenMs))
+        )
+        else -> ""
     }
 
     Scaffold(
@@ -52,11 +119,26 @@ fun ChatScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
-                        text = peerTitle.ifBlank { stringResource(R.string.chats) },
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    Column {
+                        Text(
+                            text = peerTitle.ifBlank { stringResource(R.string.chats) },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                        if (subtitleText.isNotBlank()) {
+                            Text(
+                                text = subtitleText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = when {
+                                    peerTyping -> MaterialTheme.colorScheme.primary
+                                    isOnline -> Color(0xFF22C55E)
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                maxLines = 1
+                            )
+                        }
+                    }
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -87,6 +169,7 @@ fun ChatScreen(
         ) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
@@ -94,8 +177,9 @@ fun ChatScreen(
                 contentPadding = PaddingValues(vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(messages.filter { currentUid !in it.deletedFor }, key = { it.id }) { msg ->
+                items(visibleMessages, key = { it.id }) { msg ->
                     val isMine = msg.senderId == currentUid
+                    val isRead = isMine && peerLastReadAt > 0L && msg.createdAt <= peerLastReadAt
                     Box(
                         modifier = Modifier.fillMaxWidth(),
                         contentAlignment = if (isMine) Alignment.CenterEnd else Alignment.CenterStart
@@ -115,7 +199,7 @@ fun ChatScreen(
                                     onLongClick = { selectedMessage = msg }
                                 )
                         ) {
-                            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)) {
+                            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
                                 if (!msg.replyToText.isNullOrBlank()) {
                                     Text(
                                         text = msg.replyToText,
@@ -130,18 +214,38 @@ fun ChatScreen(
                                     color = if (isMine) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                                     fontStyle = if (msg.deletedForEveryone) FontStyle.Italic else FontStyle.Normal
                                 )
-                                if (msg.editedAt != null && !msg.deletedForEveryone) {
-                                    Text(
-                                        text = stringResource(R.string.edited),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = (if (isMine) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = 0.72f)
-                                    )
-                                }
                                 if (msg.reactions.isNotEmpty()) {
                                     Text(
                                         text = msg.reactions.values.joinToString(" "),
                                         style = MaterialTheme.typography.bodySmall
                                     )
+                                }
+                                Spacer(Modifier.height(2.dp))
+                                Row(
+                                    modifier = Modifier.align(Alignment.End),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    if (msg.editedAt != null && !msg.deletedForEveryone) {
+                                        Text(
+                                            text = stringResource(R.string.edited),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = (if (isMine) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = 0.7f)
+                                        )
+                                    }
+                                    Text(
+                                        text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(msg.createdAt)),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = (if (isMine) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = 0.72f)
+                                    )
+                                    if (isMine && !msg.deletedForEveryone) {
+                                        Icon(
+                                            imageVector = if (isRead) Icons.Default.DoneAll else Icons.Default.Done,
+                                            contentDescription = null,
+                                            tint = if (isRead) Color(0xFFBAE6FD) else MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.72f),
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -195,6 +299,7 @@ fun ChatScreen(
                             val replyText = replyingTo?.text
                             input = ""
                             replyingTo = null
+                            presenceManager.setTyping(chatId, currentUid, false)
                             scope.launch { chatRepo.sendMessage(chatId, currentUid, text, replyText) }
                         },
                         enabled = input.isNotBlank(),

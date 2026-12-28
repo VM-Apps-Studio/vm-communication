@@ -189,4 +189,7 @@
     <string name="delete_calls_title">Delete Call Logs</string>
     <string name="delete_calls_msg">Remove %1$d selected call log(s) from your history?</string>
     <string name="refresh">Refresh</string>
+    <string name="typing_indicator">typing…</string>
+    <string name="status_online">Online</string>
+    <string name="status_last_seen">Last seen %1$s</string>
 </resources>

@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.vmapps.communication.R
 import com.vmapps.communication.chat.ChatRepository
 import com.vmapps.communication.data.ContactsRepository
+import com.vmapps.communication.data.PresenceManager
 import com.vmapps.communication.ui.components.CompactFilterChipRow
 import com.vmapps.communication.ui.components.EmptyStateCard
 import com.vmapps.communication.ui.components.ProfileAvatar
@@ -91,6 +92,10 @@ fun ChatsListScreen(
     val peerUids = remember(rawChats, currentUid) {
         rawChats.mapNotNull { c -> c.members.firstOrNull { it != currentUid } }.distinct()
     }
+    val presenceManager = remember { PresenceManager() }
+    val onlineMap by remember(peerUids, refreshTick) {
+        presenceManager.observeOnlineMap(peerUids)
+    }.collectAsState(initial = emptyMap())
     val peerProfiles by remember(peerUids, refreshTick) {
         contactsRepo.observeUserProfiles(peerUids)
     }.collectAsState(initial = emptyMap())
@@ -315,6 +320,7 @@ fun ChatsListScreen(
                             ChatListRow(
                                 title = resolvedTitle,
                                 photoUrl = peerPhoto,
+                                isOnline = otherUid?.let { onlineMap[it] } ?: false,
                                 lastMessage = chat.lastMessage,
                                 updatedAt = chat.updatedAt,
                                 unreadCount = chat.unreadCount,
@@ -399,6 +405,7 @@ fun ChatsListScreen(
 private fun ChatListRow(
     title: String,
     photoUrl: String,
+    isOnline: Boolean,
     lastMessage: String,
     updatedAt: Long,
     unreadCount: Int,
@@ -428,7 +435,7 @@ private fun ChatListRow(
             )
         }
         if (photoUrl.startsWith("data:image/")) {
-            ProfileAvatar(photoUrl = photoUrl, size = 46.dp)
+            ProfileAvatar(photoUrl = photoUrl, size = 46.dp, isOnline = isOnline)
         } else {
             Box(
                 modifier = Modifier
