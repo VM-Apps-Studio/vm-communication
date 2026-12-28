@@ -1,8 +1,25 @@
 package com.vmapps.communication.ui.navigation
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.CallEnd
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -10,6 +27,8 @@ import com.vmapps.communication.BuildConfig
 import com.vmapps.communication.R
 import com.vmapps.communication.auth.AuthRepository
 import com.vmapps.communication.call.CallSignalingRepository
+import com.vmapps.communication.call.CallTonePlayer
+import com.vmapps.communication.call.IncomingCall
 import com.vmapps.communication.chat.ChatRepository
 import com.vmapps.communication.data.ContactsRepository
 import com.vmapps.communication.data.PreferencesManager
@@ -19,20 +38,27 @@ import com.vmapps.communication.ui.components.UpdateDialog
 import com.vmapps.communication.ui.screens.*
 import com.vmapps.communication.update.AppUpdater
 import com.vmapps.communication.update.ReleaseInfo
+import kotlinx.coroutines.launch
 
 @Composable
 fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
     val navController = rememberNavController()
+    val scope = rememberCoroutineScope()
     val authRepo = remember { AuthRepository() }
     val chatRepo = remember { ChatRepository() }
     val contactsRepo = remember { ContactsRepository() }
     val signalingRepo = remember { CallSignalingRepository() }
     val presenceManager = remember { PresenceManager() }
+    val tonePlayer = remember { CallTonePlayer(activity) }
     val hideLastSeen by prefs.hideLastSeenFlow.collectAsState(initial = false)
-    val signedInUid = authRepo.currentUser?.uid
+    val signedInUid = authRepo.currentUser?.uid.orEmpty()
+
+    DisposableEffect(Unit) {
+        onDispose { tonePlayer.stopAll() }
+    }
 
     LaunchedEffect(signedInUid, hideLastSeen) {
-        if (!signedInUid.isNullOrBlank()) {
+        if (signedInUid.isNotBlank()) {
             VMFirebaseMessagingService.ensureChannel(activity)
             VMFirebaseMessagingService.syncCurrentFcmToken()
             if (hideLastSeen) {
@@ -42,6 +68,22 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
             }
         }
     }
+
+    val incomingCall by remember(signedInUid) {
+        signalingRepo.observeIncomingCall(signedInUid)
+    }.collectAsState(initial = null)
+
+    var handledCallId by remember { mutableStateOf("") }
+    val activeIncoming = incomingCall?.takeIf { it.callId != handledCallId }
+
+    LaunchedEffect(activeIncoming?.callId) {
+        if (activeIncoming != null) {
+            tonePlayer.startIncomingRingtone()
+        } else {
+            tonePlayer.stopAll()
+        }
+    }
+
     val startDestination = if (authRepo.currentUser != null) "chats" else "login"
 
     var pendingLoginEmail by remember { mutableStateOf("") }
@@ -80,6 +122,23 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
             onDismiss = {
                 dismissedStartupCheck = true
                 startupUpdate = null
+            }
+        )
+    }
+
+    if (activeIncoming != null) {
+        IncomingCallOverlay(
+            call = activeIncoming,
+            onAccept = {
+                handledCallId = activeIncoming.callId
+                tonePlayer.stopAll()
+                scope.launch { signalingRepo.updateCallStatus(activeIncoming.callId, "accepted") }
+                navController.navigate("incoming_call/${activeIncoming.callId}/${activeIncoming.chatId}/${activeIncoming.isVideo}")
+            },
+            onDecline = {
+                handledCallId = activeIncoming.callId
+                tonePlayer.stopAll()
+                scope.launch { signalingRepo.updateCallStatus(activeIncoming.callId, "declined") }
             }
         )
     }
@@ -206,6 +265,24 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
                 onEndCall = { navController.popBackStack() }
             )
         }
+        composable("incoming_call/{callId}/{chatId}/{isVideo}") { backStack ->
+            val callId = backStack.arguments?.getString("callId") ?: return@composable
+            val chatId = backStack.arguments?.getString("chatId") ?: return@composable
+            val isVideo = backStack.arguments?.getString("isVideo")?.toBoolean() ?: false
+            val uid = authRepo.currentUser?.uid ?: ""
+            val name = authRepo.currentUser?.displayName.orEmpty().ifBlank { authRepo.currentUser?.email.orEmpty() }
+            val peerTitle by chatRepo.observeChatTitle(chatId, uid).collectAsState(initial = "")
+            AudioCallScreen(
+                chatId = chatId,
+                callerUid = uid,
+                callerName = name,
+                peerName = peerTitle.ifBlank { stringResource(R.string.app_name) },
+                isVideo = isVideo,
+                signalingRepo = signalingRepo,
+                incomingCallId = callId,
+                onEndCall = { navController.popBackStack() }
+            )
+        }
         composable("settings") {
             SettingsScreen(
                 prefs = prefs,
@@ -217,11 +294,101 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
                 onEditProfile = { navController.navigate("edit_profile") },
                 onSignedOut = {
                     pendingLoginBanner = null
+                    handledCallId = ""
                     navController.navigate("login") {
                         popUpTo(0) { inclusive = true }
                     }
                 }
             )
+        }
+    }
+}
+
+@Composable
+private fun IncomingCallOverlay(
+    call: IncomingCall,
+    onAccept: () -> Unit,
+    onDecline: () -> Unit
+) {
+    Dialog(
+        onDismissRequest = {},
+        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+            tonalElevation = 6.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (call.isVideo) Icons.Default.Videocam else Icons.Default.Call,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(30.dp)
+                    )
+                }
+                Text(
+                    text = call.callerName.ifBlank { stringResource(R.string.app_name) },
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = stringResource(if (call.isVideo) R.string.incoming_call_video else R.string.incoming_call_audio),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally)
+                ) {
+                    FilledTonalButton(
+                        onClick = onDecline,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer
+                        ),
+                        modifier = Modifier.height(44.dp).weight(1f)
+                    ) {
+                        Icon(Icons.Default.CallEnd, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.decline_call))
+                    }
+                    Button(
+                        onClick = onAccept,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                        border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+                        modifier = Modifier.height(44.dp).weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = if (call.isVideo) Icons.Default.Videocam else Icons.Default.Call,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.answer_call))
+                    }
+                }
+            }
         }
     }
 }

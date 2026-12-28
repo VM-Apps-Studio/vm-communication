@@ -165,4 +165,8 @@
     <string name="guide_step5_desc">To stop messages from someone, tap the Block icon next to their name in Contacts; you can Unblock them anytime under Blocked Users. In Settings → Privacy, you can hide your Last Seen status. Your email stays read-only inside Edit Profile.</string>
     <string name="guide_step6_title">6. Themes &amp; App Updates</string>
     <string name="guide_step6_desc">Open Settings → Appearance to choose Light, Dark, or AMOLED mode along with 6 balanced color themes. Updates check automatically when the app opens, or tap Settings → Check for Updates to download and install the latest version in one tap.</string>
+    <string name="incoming_call_audio">Incoming Audio Call…</string>
+    <string name="incoming_call_video">Incoming Video Call…</string>
+    <string name="answer_call">Answer</string>
+    <string name="decline_call">Decline</string>
 </resources>

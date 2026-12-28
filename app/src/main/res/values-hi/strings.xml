@@ -165,4 +165,8 @@
     <string name="guide_step5_desc">किसी से बात न करनी हो तो Contacts में उसके आगे Block आइकन टैप करें; बाद में Blocked Users से कभी भी Unblock कर सकते हैं। Settings → Privacy से Last Seen छिपा सकते हैं। Edit Profile में आपका ईमेल सुरक्षित (Read-only) रहता है।</string>
     <string name="guide_step6_title">6. थीम और ऐप अपडेट</string>
     <string name="guide_step6_desc">Settings → Appearance से Light, Dark या AMOLED मोड और 6 संतुलित रंग थीम चुनें। ऐप खुलते ही नया अपडेट अपने-आप चेक होता है, या Settings → Check for Updates से एक क्लिक में डाउनलोड व इंस्टॉल करें।</string>
+    <string name="incoming_call_audio">इनकमिंग ऑडियो कॉल…</string>
+    <string name="incoming_call_video">इनकमिंग वीडियो कॉल…</string>
+    <string name="answer_call">उठाएं</string>
+    <string name="decline_call">काटें</string>
 </resources>

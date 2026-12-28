@@ -33,6 +33,7 @@ import androidx.core.content.ContextCompat
 import com.vmapps.communication.R
 import com.vmapps.communication.call.CallSignalingRepository
 import com.vmapps.communication.call.CallState
+import com.vmapps.communication.call.CallTonePlayer
 import com.vmapps.communication.call.IceCandidatePayload
 import com.vmapps.communication.call.WebRtcManager
 import kotlinx.coroutines.delay
@@ -102,10 +103,20 @@ fun AudioCallScreen(
     }
 
     val webRtcManager = remember { WebRtcManager(context) }
+    val tonePlayer = remember { CallTonePlayer(context) }
 
     DisposableEffect(Unit) {
         onDispose {
+            tonePlayer.stopAll()
             webRtcManager.release()
+        }
+    }
+
+    LaunchedEffect(callState, isCaller) {
+        if (isCaller && (callState == CallState.RINGING || callState == CallState.CALLING)) {
+            tonePlayer.startOutgoingRingback(this)
+        } else {
+            tonePlayer.stopAll()
         }
     }
 

@@ -258,13 +258,13 @@ fun ContactsScreen(
                                     if (req.handle.isNotBlank()) Text("@${req.handle}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                                 }
                                 FilledIconButton(
-                                    onClick = { scope.launch { contactsRepo.acceptRequest(req) } },
+                                    onClick = { scope.launch { contactsRepo.acceptRequest(req).onFailure { errorMsg = it.localizedMessage } } },
                                     modifier = Modifier.size(36.dp)
                                 ) {
                                     Icon(Icons.Default.Check, contentDescription = stringResource(R.string.accept), modifier = Modifier.size(18.dp))
                                 }
                                 FilledTonalIconButton(
-                                    onClick = { scope.launch { contactsRepo.declineRequest(req) } },
+                                    onClick = { scope.launch { contactsRepo.declineRequest(req).onFailure { errorMsg = it.localizedMessage } } },
                                     modifier = Modifier.size(36.dp)
                                 ) {
                                     Icon(Icons.Default.Close, contentDescription = stringResource(R.string.decline), modifier = Modifier.size(18.dp))

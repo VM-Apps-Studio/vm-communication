@@ -18,6 +18,15 @@ data class IceCandidatePayload(
     val sdp: String
 )
 
+data class IncomingCall(
+    val callId: String,
+    val chatId: String,
+    val callerUid: String,
+    val callerName: String,
+    val isVideo: Boolean,
+    val createdAt: Long
+)
+
 class CallSignalingRepository(
     private val db: FirebaseFirestore = FirebaseFirestore.getInstance()
 ) {
@@ -28,10 +37,19 @@ class CallSignalingRepository(
         isVideo: Boolean,
         peerUid: String = ""
     ): Result<String> = runCatching {
+        // Resolve peerUid from chats/{chatId}.members if caller did not pass it explicitly
+        var resolvedPeer = peerUid
+        if (resolvedPeer.isBlank() && chatId.isNotBlank()) {
+            runCatching {
+                val chatSnap = db.collection("chats").document(chatId).get().await()
+                val members = (chatSnap.get("members") as? List<*>)?.mapNotNull { it as? String }.orEmpty()
+                resolvedPeer = members.firstOrNull { it != callerUid }.orEmpty()
+            }
+        }
         val docRef = db.collection("calls").document()
         val participants = listOfNotNull(
             callerUid.takeIf { it.isNotBlank() },
-            peerUid.takeIf { it.isNotBlank() }
+            resolvedPeer.takeIf { it.isNotBlank() }
         ).distinct()
         val payload = mapOf(
             "callId" to docRef.id,
@@ -46,6 +64,45 @@ class CallSignalingRepository(
         )
         docRef.set(payload).await()
         docRef.id
+    }
+
+    /**
+     * Globally listens for fresh ringing calls addressed to `myUid` (no composite index needed).
+     */
+    fun observeIncomingCall(myUid: String): Flow<IncomingCall?> = callbackFlow {
+        if (myUid.isBlank()) {
+            trySend(null)
+            close()
+            return@callbackFlow
+        }
+        val listener = db.collection("calls")
+            .whereArrayContains("participantIds", myUid)
+            .addSnapshotListener { snap, err ->
+                if (err != null || snap == null) {
+                    trySend(null)
+                    return@addSnapshotListener
+                }
+                val cutoff = System.currentTimeMillis() - 60_000L
+                val incoming = snap.documents
+                    .mapNotNull { doc ->
+                        val status = doc.getString("status")?.lowercase().orEmpty()
+                        val caller = doc.getString("callerId") ?: doc.getString("callerUid").orEmpty()
+                        val createdAt = doc.getLong("createdAt") ?: 0L
+                        if (status == "ringing" && caller.isNotBlank() && caller != myUid && createdAt >= cutoff) {
+                            IncomingCall(
+                                callId = doc.id,
+                                chatId = doc.getString("chatId").orEmpty(),
+                                callerUid = caller,
+                                callerName = doc.getString("callerName").orEmpty(),
+                                isVideo = doc.getBoolean("isVideo") ?: false,
+                                createdAt = createdAt
+                            )
+                        } else null
+                    }
+                    .maxByOrNull { it.createdAt }
+                trySend(incoming)
+            }
+        awaitClose { listener.remove() }
     }
 
     suspend fun updateCallStatus(callId: String, status: String) {
@@ -169,10 +226,6 @@ class CallSignalingRepository(
         awaitClose { listener.remove() }
     }
 
-    /**
-     * Loads optional TURN relay credentials from Firestore `app_config/webrtc`
-     * so TURN can be enabled or rotated anytime without rebuilding the app.
-     */
     suspend fun fetchTurnConfig(): TurnServerConfig = runCatching {
         val doc = db.collection("app_config").document("webrtc").get().await()
         val urls = (doc.get("turnUrls") as? List<*>)?.mapNotNull { it as? String }?.filter { it.isNotBlank() }.orEmpty()
