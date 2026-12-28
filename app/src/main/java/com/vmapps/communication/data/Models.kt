@@ -44,4 +44,3 @@ data class ChatMessage(
     val deletedFor: List<String> = emptyList(),
     val deliveryState: String = "sent"
 )
-)
