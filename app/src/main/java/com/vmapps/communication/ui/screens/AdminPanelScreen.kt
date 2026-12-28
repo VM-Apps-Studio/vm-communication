@@ -38,6 +38,10 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.ui.graphics.Color
 import com.vmapps.communication.data.PresenceManager
 import kotlinx.coroutines.delay
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.Lifecycle
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,6 +78,25 @@ fun AdminPanelScreen(
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var inputReady by remember { mutableStateOf(false) }
+
+    // 400ms Ghost-Tap Guard: absorb stray 8th tap right as the panel opens
+    LaunchedEffect(Unit) {
+        delay(400)
+        inputReady = true
+    }
+
+    // Background Auto-Lock: automatically lock & close panel when app goes to background or screen locks
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                onBack()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val config by remember { accessRepo.observeAccessConfig() }.collectAsState(initial = AccessConfig())
     val usersFlow = remember { accessRepo.observeAllUsers() }
@@ -206,6 +229,7 @@ fun AdminPanelScreen(
         selectedUids = emptySet()
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -620,6 +644,21 @@ fun AdminPanelScreen(
                     }
                 }
             }
+        }
+    }
+
+        if (!inputReady) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                awaitPointerEvent().changes.forEach { it.consume() }
+                            }
+                        }
+                    }
+            )
         }
     }
 

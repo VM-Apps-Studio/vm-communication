@@ -238,4 +238,9 @@
     <string name="feature_restricted_video">ऐप ओनर द्वारा वीडियो कॉल सुविधा सीमित की गई है</string>
     <string name="admin_lock_exit">लॉक करें और बाहर आएं</string>
     <string name="admin_panel_locked">ओनर पैनल लॉक हो गया</string>
+    <string name="admin_auth_title">ओनर सत्यापन</string>
+    <string name="admin_auth_subtitle">ओनर पैनल खोलने के लिए फिंगरप्रिंट, फेस या स्क्रीन लॉक से अनलॉक करें</string>
+    <string name="admin_auth_cancelled">सत्यापन रद्द किया गया</string>
+    <string name="admin_open_confirm_msg">क्या हिडन ओनर पैनल खोलना चाहते हैं?</string>
+    <string name="admin_open_btn">पैनल खोलें</string>
 </resources>

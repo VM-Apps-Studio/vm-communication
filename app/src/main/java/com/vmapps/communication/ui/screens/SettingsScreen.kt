@@ -1,6 +1,9 @@
 package com.vmapps.communication.ui.screens
 
 import android.widget.Toast
+import android.content.Context
+import android.app.KeyguardManager
+import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -62,6 +65,19 @@ fun SettingsScreen(
     val lang by prefs.languageFlow.collectAsState(initial = "en")
     val accentTheme by prefs.accentThemeFlow.collectAsState(initial = "teal")
     val scope = rememberCoroutineScope()
+    var showOpenAdminConfirm by remember { mutableStateOf(false) }
+    val adminAuthTitle = stringResource(R.string.admin_auth_title)
+    val adminAuthSub = stringResource(R.string.admin_auth_subtitle)
+    val adminAuthCancelled = stringResource(R.string.admin_auth_cancelled)
+    val adminAuthLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            onOpenAdminPanel()
+        } else {
+            Toast.makeText(context, adminAuthCancelled, Toast.LENGTH_SHORT).show()
+        }
+    }
 
     val currentUser = authRepo.currentUser
     val liveProfile by remember(currentUser?.uid) {
@@ -342,7 +358,17 @@ fun SettingsScreen(
                         lastVersionTapMs = now
                         if (versionTapCount >= 7) {
                             versionTapCount = 0
-                            onOpenAdminPanel()
+                            lastVersionTapMs = 0L
+                            val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+                            @Suppress("DEPRECATION")
+                            val lockIntent = if (km != null && km.isDeviceSecure) {
+                                km.createConfirmDeviceCredentialIntent(adminAuthTitle, adminAuthSub)
+                            } else null
+                            if (lockIntent != null) {
+                                adminAuthLauncher.launch(lockIntent)
+                            } else {
+                                showOpenAdminConfirm = true
+                            }
                         }
                     },
                 contentAlignment = Alignment.Center
@@ -354,6 +380,27 @@ fun SettingsScreen(
                 )
             }
         }
+    }
+
+    if (showOpenAdminConfirm) {
+        AlertDialog(
+            onDismissRequest = { showOpenAdminConfirm = false },
+            title = { Text(stringResource(R.string.admin_auth_title)) },
+            text = { Text(stringResource(R.string.admin_open_confirm_msg)) },
+            confirmButton = {
+                Button(onClick = {
+                    showOpenAdminConfirm = false
+                    onOpenAdminPanel()
+                }) {
+                    Text(stringResource(R.string.admin_open_btn))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showOpenAdminConfirm = false }) {
+                    Text(stringResource(R.string.admin_cancel))
+                }
+            }
+        )
     }
 
     if (showPhotoOptions) {

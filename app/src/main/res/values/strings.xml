@@ -238,4 +238,9 @@
     <string name="feature_restricted_video">Video calls are restricted by the app owner</string>
     <string name="admin_lock_exit">Lock &amp; Exit</string>
     <string name="admin_panel_locked">Owner Panel locked</string>
+    <string name="admin_auth_title">Owner Verification</string>
+    <string name="admin_auth_subtitle">Unlock with fingerprint, face, or screen lock to open Owner Panel</string>
+    <string name="admin_auth_cancelled">Verification cancelled</string>
+    <string name="admin_open_confirm_msg">Open the hidden Owner Panel?</string>
+    <string name="admin_open_btn">Open Panel</string>
 </resources>
