@@ -169,4 +169,5 @@
     <string name="incoming_call_video">Incoming Video Call…</string>
     <string name="answer_call">Answer</string>
     <string name="decline_call">Decline</string>
+    <string name="pending_requests_banner">%1$d pending friend request(s) — tap to view</string>
 </resources>

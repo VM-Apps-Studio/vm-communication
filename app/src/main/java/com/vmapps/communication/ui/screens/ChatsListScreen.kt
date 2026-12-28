@@ -1,5 +1,6 @@
 package com.vmapps.communication.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -23,7 +24,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.vmapps.communication.R
 import com.vmapps.communication.chat.ChatRepository
-import com.vmapps.communication.data.ChatSummary
 import com.vmapps.communication.data.ContactsRepository
 import com.vmapps.communication.ui.components.CompactFilterChipRow
 import com.vmapps.communication.ui.components.EmptyStateCard
@@ -41,12 +41,15 @@ fun ChatsListScreen(
     chatRepo: ChatRepository,
     contactsRepo: ContactsRepository,
     onOpenTab: (String) -> Unit,
-    onOpenChat: (String) -> Unit
+    onOpenChat: (String) -> Unit,
+    pendingRequestsCount: Int = 0
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf("all") }
 
-    val rawChats by chatRepo.observeMyChats(currentUid).collectAsState(initial = emptyList())
+    val rawChats by remember(currentUid) {
+        chatRepo.observeMyChats(currentUid)
+    }.collectAsState(initial = emptyList())
     val contacts by contactsRepo.observeMyContacts().collectAsState(initial = emptyList())
 
     val contactNameMap = remember(contacts) {
@@ -136,6 +139,37 @@ fun ChatsListScreen(
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
+            if (pendingRequestsCount > 0) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .clickable { onOpenTab("contacts") }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PersonAdd,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.pending_requests_banner, pendingRequestsCount),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
+            }
+
             if (displayedChats.isEmpty()) {
                 Box(
                     modifier = Modifier
@@ -168,6 +202,7 @@ fun ChatsListScreen(
                             title = resolvedTitle,
                             lastMessage = chat.lastMessage,
                             updatedAt = chat.updatedAt,
+                            unreadCount = chat.unreadCount,
                             onClick = { onOpenChat(chat.id) }
                         )
                         if (idx < displayedChats.lastIndex) {
@@ -188,8 +223,10 @@ private fun ChatListRow(
     title: String,
     lastMessage: String,
     updatedAt: Long,
+    unreadCount: Int,
     onClick: () -> Unit
 ) {
+    val hasUnread = unreadCount > 0
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -231,7 +268,7 @@ private fun ChatListRow(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = if (hasUnread) FontWeight.Bold else FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -241,16 +278,43 @@ private fun ChatListRow(
                 Text(
                     text = formatChatTimestamp(updatedAt),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    fontWeight = if (hasUnread) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (hasUnread) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Text(
-                text = lastMessage.ifBlank { stringResource(R.string.type_message) },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = lastMessage.ifBlank { stringResource(R.string.type_message) },
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = if (hasUnread) FontWeight.Medium else FontWeight.Normal,
+                    color = if (hasUnread) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (hasUnread) {
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 22.dp, minHeight = 22.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (unreadCount > 99) "99+" else unreadCount.toString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                    }
+                }
+            }
         }
     }
 }

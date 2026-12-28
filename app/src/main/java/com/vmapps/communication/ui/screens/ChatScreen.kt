@@ -43,6 +43,10 @@ fun ChatScreen(
     var selectedMessage by remember { mutableStateOf<ChatMessage?>(null) }
     val scope = rememberCoroutineScope()
 
+    LaunchedEffect(chatId, currentUid, messages.size) {
+        chatRepo.markChatRead(chatId, currentUid)
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {

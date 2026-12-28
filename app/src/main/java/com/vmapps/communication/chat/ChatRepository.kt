@@ -32,7 +32,9 @@ class ChatRepository(private val db: FirebaseFirestore = FirebaseFirestore.getIn
                 }
                 val list = snap?.documents
                     ?.mapNotNull { doc ->
-                        doc.toObject(ChatSummary::class.java)?.copy(id = doc.id)
+                        val unreadMap = doc.get("unreadBy") as? Map<*, *>
+                        val myUnread = (unreadMap?.get(uid) as? Number)?.toInt() ?: 0
+                        doc.toObject(ChatSummary::class.java)?.copy(id = doc.id, unreadCount = myUnread)
                     }
                     ?.sortedByDescending { it.updatedAt }
                     ?: emptyList()
@@ -113,8 +115,17 @@ class ChatRepository(private val db: FirebaseFirestore = FirebaseFirestore.getIn
             .document(msg.clientId)
             .set(msg)
             .await()
+        val otherUid = chatId.split("_").firstOrNull { it.isNotBlank() && it != senderId }
+        val updates = mutableMapOf<String, Any>(
+            "lastMessage" to clean,
+            "updatedAt" to msg.createdAt,
+            "unreadBy.$senderId" to 0
+        )
+        if (!otherUid.isNullOrBlank()) {
+            updates["unreadBy.$otherUid"] = FieldValue.increment(1)
+        }
         db.collection("chats").document(chatId)
-            .update(mapOf("lastMessage" to clean, "updatedAt" to msg.createdAt))
+            .update(updates)
             .await()
     }
 
@@ -144,5 +155,14 @@ class ChatRepository(private val db: FirebaseFirestore = FirebaseFirestore.getIn
             .collection("messages").document(messageId)
             .update("reactions.$uid", emoji)
             .await()
+    }
+
+    suspend fun markChatRead(chatId: String, uid: String) {
+        if (chatId.isBlank() || uid.isBlank()) return
+        runCatching {
+            db.collection("chats").document(chatId)
+                .update("unreadBy.$uid", 0)
+                .await()
+        }
     }
 }

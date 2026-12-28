@@ -42,8 +42,8 @@ class ContactsRepository(
             .await()
     }
 
-    fun observeIncomingRequests(): Flow<List<ContactEntry>> = callbackFlow {
-        val uid = myUid
+    fun observeIncomingRequests(explicitUid: String? = null): Flow<List<ContactEntry>> = callbackFlow {
+        val uid = explicitUid?.takeIf { it.isNotBlank() } ?: myUid
         if (uid == null) {
             trySend(emptyList())
             close()

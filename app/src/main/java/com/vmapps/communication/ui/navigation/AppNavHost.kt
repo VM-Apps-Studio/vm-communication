@@ -51,7 +51,11 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
     val presenceManager = remember { PresenceManager() }
     val tonePlayer = remember { CallTonePlayer(activity) }
     val hideLastSeen by prefs.hideLastSeenFlow.collectAsState(initial = false)
-    val signedInUid = authRepo.currentUser?.uid.orEmpty()
+    val signedInUid by remember { authRepo.observeCurrentUid() }
+        .collectAsState(initial = authRepo.currentUser?.uid.orEmpty())
+    val pendingRequests by remember(signedInUid) {
+        contactsRepo.observeIncomingRequests(signedInUid)
+    }.collectAsState(initial = emptyList())
 
     DisposableEffect(Unit) {
         onDispose { tonePlayer.stopAll() }
@@ -213,13 +217,13 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
             UserGuideScreen(onBack = { navController.popBackStack() })
         }
         composable("chats") {
-            val uid = authRepo.currentUser?.uid ?: ""
             ChatsListScreen(
-                currentUid = uid,
+                currentUid = signedInUid,
                 chatRepo = chatRepo,
                 contactsRepo = contactsRepo,
                 onOpenTab = navigateTab,
-                onOpenChat = { chatId -> navController.navigate("chat/$chatId") }
+                onOpenChat = { chatId -> navController.navigate("chat/$chatId") },
+                pendingRequestsCount = pendingRequests.size
             )
         }
         composable("calls") {

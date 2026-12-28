@@ -169,4 +169,5 @@
     <string name="incoming_call_video">इनकमिंग वीडियो कॉल…</string>
     <string name="answer_call">उठाएं</string>
     <string name="decline_call">काटें</string>
+    <string name="pending_requests_banner">%1$d नया संपर्क अनुरोध लंबित है — देखने के लिए टैप करें</string>
 </resources>

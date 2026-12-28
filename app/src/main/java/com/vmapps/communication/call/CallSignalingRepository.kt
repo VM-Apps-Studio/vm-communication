@@ -45,6 +45,9 @@ class CallSignalingRepository(
                 val members = (chatSnap.get("members") as? List<*>)?.mapNotNull { it as? String }.orEmpty()
                 resolvedPeer = members.firstOrNull { it != callerUid }.orEmpty()
             }
+            if (resolvedPeer.isBlank()) {
+                resolvedPeer = chatId.split("_").firstOrNull { it.isNotBlank() && it != callerUid }.orEmpty()
+            }
         }
         val docRef = db.collection("calls").document()
         val participants = listOfNotNull(
@@ -82,13 +85,13 @@ class CallSignalingRepository(
                     trySend(null)
                     return@addSnapshotListener
                 }
-                val cutoff = System.currentTimeMillis() - 60_000L
+                val cutoff = System.currentTimeMillis() - 300_000L
                 val incoming = snap.documents
                     .mapNotNull { doc ->
                         val status = doc.getString("status")?.lowercase().orEmpty()
                         val caller = doc.getString("callerId") ?: doc.getString("callerUid").orEmpty()
                         val createdAt = doc.getLong("createdAt") ?: 0L
-                        if (status == "ringing" && caller.isNotBlank() && caller != myUid && createdAt >= cutoff) {
+                        if (status == "ringing" && caller.isNotBlank() && caller != myUid && (createdAt == 0L || createdAt >= cutoff)) {
                             IncomingCall(
                                 callId = doc.id,
                                 chatId = doc.getString("chatId").orEmpty(),

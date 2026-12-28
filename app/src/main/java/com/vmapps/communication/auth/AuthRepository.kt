@@ -8,6 +8,9 @@ import com.google.firebase.auth.UserProfileChangeRequest
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import com.vmapps.communication.data.UserProfile
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 
 class AuthRepository(
@@ -141,4 +144,13 @@ class AuthRepository(
     }
 
     fun signOut() = auth.signOut()
+
+    fun observeCurrentUid(): Flow<String> = callbackFlow {
+        val listener = FirebaseAuth.AuthStateListener { fa ->
+            trySend(fa.currentUser?.uid.orEmpty())
+        }
+        auth.addAuthStateListener(listener)
+        trySend(auth.currentUser?.uid.orEmpty())
+        awaitClose { auth.removeAuthStateListener(listener) }
+    }
 }
