@@ -196,4 +196,19 @@
     <string name="editing_message">Editing</string>
     <string name="copy_message">Copy</string>
     <string name="message_copied">Message copied</string>
+    <string name="admin_panel_title">Owner Panel</string>
+    <string name="admin_require_approval">Require Admin Approval</string>
+    <string name="admin_require_approval_sub">Only approved users can chat or call</string>
+    <string name="admin_pending">Pending</string>
+    <string name="admin_approved">Approved</string>
+    <string name="admin_suspended">Suspended</string>
+    <string name="admin_owner_badge">Owner</string>
+    <string name="admin_approve_btn">Approve</string>
+    <string name="admin_suspend_btn">Suspend</string>
+    <string name="admin_action_done">Access updated</string>
+    <string name="admin_action_failed">Update failed — check rules</string>
+    <string name="access_pending_title">Waiting for Approval</string>
+    <string name="access_pending_msg">Your account is waiting for the app owner to approve access before you can chat or call.</string>
+    <string name="access_suspended_title">Access Suspended</string>
+    <string name="access_suspended_msg">Your access to VM Communication has been paused by the app owner.</string>
 </resources>

@@ -4,6 +4,8 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -51,7 +53,9 @@ fun SettingsScreen(
     onOpenPrivacy: () -> Unit,
     onOpenGuide: () -> Unit,
     onEditProfile: () -> Unit,
-    onSignedOut: () -> Unit
+    onSignedOut: () -> Unit,
+    isAdmin: Boolean = false,
+    onOpenAdminPanel: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val isDark by prefs.darkModeFlow.collectAsState(initial = false)
@@ -72,6 +76,8 @@ fun SettingsScreen(
     var showPhotoOptions by remember { mutableStateOf(false) }
     var uploadingPhoto by remember { mutableStateOf(false) }
     var showSignOutConfirm by remember { mutableStateOf(false) }
+    var versionTapCount by remember { mutableIntStateOf(0) }
+    var lastVersionTapMs by remember { mutableLongStateOf(0L) }
 
     var checkingUpdate by remember { mutableStateOf(false) }
     var updateState by remember { mutableStateOf(UpdateStatusState.IDLE) }
@@ -314,6 +320,37 @@ fun SettingsScreen(
                     iconTint = MaterialTheme.colorScheme.error,
                     iconContainer = MaterialTheme.colorScheme.errorContainer,
                     onClick = { showSignOutConfirm = true }
+                )
+            }
+
+            // Quiet Version Footer (7 rapid taps open owner panel ONLY for admin UID)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        if (!isAdmin) return@clickable
+                        val now = System.currentTimeMillis()
+                        if (now - lastVersionTapMs > 3000L) {
+                            versionTapCount = 1
+                        } else {
+                            versionTapCount += 1
+                        }
+                        lastVersionTapMs = now
+                        if (versionTapCount >= 7) {
+                            versionTapCount = 0
+                            onOpenAdminPanel()
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "${stringResource(R.string.app_name)} · v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
                 )
             }
         }

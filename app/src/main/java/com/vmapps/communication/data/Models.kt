@@ -8,6 +8,10 @@ data class UserProfile(
     val about: String = "",
     val hideLastSeen: Boolean = false,
     val hideReadReceipts: Boolean = false,
+    val accessStatus: String = "pending",
+    val allowChat: Boolean = true,
+    val allowCall: Boolean = true,
+    val allowVideo: Boolean = true,
     val createdAt: Long = System.currentTimeMillis()
 )
 

@@ -31,6 +31,8 @@ import com.vmapps.communication.call.CallSignalingRepository
 import com.vmapps.communication.call.CallTonePlayer
 import com.vmapps.communication.call.IncomingCall
 import com.vmapps.communication.chat.ChatRepository
+import com.vmapps.communication.data.AccessConfig
+import com.vmapps.communication.data.AccessControlRepository
 import com.vmapps.communication.data.ContactsRepository
 import com.vmapps.communication.data.PreferencesManager
 import com.vmapps.communication.data.PresenceManager
@@ -50,6 +52,7 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
     val contactsRepo = remember { ContactsRepository() }
     val signalingRepo = remember { CallSignalingRepository() }
     val presenceManager = remember { PresenceManager() }
+    val accessRepo = remember { AccessControlRepository() }
     val tonePlayer = remember { CallTonePlayer(activity) }
     val hideLastSeen by prefs.hideLastSeenFlow.collectAsState(initial = false)
     val hideReadReceipts by prefs.hideReadReceiptsFlow.collectAsState(initial = false)
@@ -58,6 +61,18 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
     val isInCall = currentRoute.startsWith("call/") || currentRoute.startsWith("incoming_call/")
     val signedInUid by remember { authRepo.observeCurrentUid() }
         .collectAsState(initial = authRepo.currentUser?.uid.orEmpty())
+    val accessConfig by remember { accessRepo.observeAccessConfig() }
+        .collectAsState(initial = AccessConfig())
+    val myProfile by remember(signedInUid) { authRepo.observeMyProfile() }
+        .collectAsState(initial = null)
+    val isAdmin = signedInUid.isNotBlank() &&
+        accessConfig.adminUid.isNotBlank() &&
+        accessConfig.adminUid == signedInUid
+    val isAccessBlocked = signedInUid.isNotBlank() &&
+        accessConfig.requireApproval &&
+        !isAdmin &&
+        myProfile != null &&
+        myProfile?.accessStatus != "approved"
     val pendingRequests by remember(signedInUid) {
         contactsRepo.observeIncomingRequests(signedInUid)
     }.collectAsState(initial = emptyList())
@@ -152,6 +167,18 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
         )
     }
 
+    if (isAccessBlocked) {
+        AccessGateScreen(
+            isSuspended = myProfile?.accessStatus == "suspended",
+            onRefresh = { scope.launch { authRepo.fetchMyProfile() } },
+            onSignOut = {
+                authRepo.signOut()
+                handledCallId = ""
+            }
+        )
+        return
+    }
+
     NavHost(navController = navController, startDestination = startDestination) {
         composable("login") {
             LoginScreen(
@@ -220,6 +247,13 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
         }
         composable("user_guide") {
             UserGuideScreen(onBack = { navController.popBackStack() })
+        }
+        composable("admin_panel") {
+            AdminPanelScreen(
+                ownerUid = signedInUid,
+                accessRepo = accessRepo,
+                onBack = { navController.popBackStack() }
+            )
         }
         composable("chats") {
             ChatsListScreen(
@@ -304,6 +338,8 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
                 onOpenPrivacy = { navController.navigate("privacy_settings") },
                 onOpenGuide = { navController.navigate("user_guide") },
                 onEditProfile = { navController.navigate("edit_profile") },
+                isAdmin = isAdmin,
+                onOpenAdminPanel = { navController.navigate("admin_panel") },
                 onSignedOut = {
                     pendingLoginBanner = null
                     handledCallId = ""
