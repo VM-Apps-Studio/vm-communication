@@ -253,4 +253,17 @@
     <string name="notif_channel_calls">Incoming Calls</string>
     <string name="notif_channel_service">Background Call Listener</string>
     <string name="bg_listener_status">Ready for incoming calls</string>
+    <string name="ft_title">P2P File Transfer</string>
+    <string name="ft_attach">Send File</string>
+    <string name="ft_sending">Sending %1$s (%2$d%%)</string>
+    <string name="ft_receiving">Receiving %1$s (%2$d%%)</string>
+    <string name="ft_incoming_title">Incoming File</string>
+    <string name="ft_incoming_body">%1$s wants to send %2$s (%3$s)</string>
+    <string name="ft_waiting_accept">Waiting for receiver to accept…</string>
+    <string name="ft_too_large">File exceeds the 100 MB P2P limit.</string>
+    <string name="ft_sent_done">File sent</string>
+    <string name="ft_received_done">File saved</string>
+    <string name="ft_done_short">Saved</string>
+    <string name="ft_failed">Transfer failed</string>
+    <string name="ft_declined">Transfer declined</string>
 </resources>

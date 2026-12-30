@@ -12,7 +12,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.provider.OpenableColumns
+import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.automirrored.filled.Send
+import com.vmapps.communication.transfer.FileTransferSignalingRepository
+import com.vmapps.communication.transfer.P2pFileTransferService
+import com.vmapps.communication.transfer.P2pTransferConfig
+import com.vmapps.communication.transfer.formatFileSize
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Done
@@ -83,6 +91,45 @@ fun ChatScreen(
     var selectedMessage by remember { mutableStateOf<ChatMessage?>(null) }
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
+    val ftSignaling = remember { FileTransferSignalingRepository() }
+    val transferProgress by P2pFileTransferService.progressFlow.collectAsState()
+    val ftTooLargeMsg = stringResource(R.string.ft_too_large)
+    val ftStartedMsg = stringResource(R.string.ft_waiting_accept)
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null || otherUid.isBlank()) return@rememberLauncherForActivityResult
+        var pickedName = "file_${System.currentTimeMillis()}"
+        var pickedSize = 0L
+        context.contentResolver.query(uri, null, null, null, null)?.use { c ->
+            if (c.moveToFirst()) {
+                val nameIdx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                val sizeIdx = c.getColumnIndex(OpenableColumns.SIZE)
+                if (nameIdx >= 0) pickedName = c.getString(nameIdx) ?: pickedName
+                if (sizeIdx >= 0) pickedSize = c.getLong(sizeIdx)
+            }
+        }
+        val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+        if (pickedSize > P2pTransferConfig.MAX_FILE_SIZE_BYTES) {
+            Toast.makeText(context, ftTooLargeMsg, Toast.LENGTH_LONG).show()
+            return@rememberLauncherForActivityResult
+        }
+        scope.launch {
+            val senderName = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.displayName.orEmpty().ifBlank { "VM User" }
+            ftSignaling.createTransferOffer(
+                chatId = chatId,
+                senderUid = currentUid,
+                senderName = senderName,
+                receiverUid = otherUid,
+                fileName = pickedName,
+                mimeType = mime,
+                sizeBytes = pickedSize
+            ).onSuccess { tid ->
+                Toast.makeText(context, ftStartedMsg, Toast.LENGTH_SHORT).show()
+                P2pFileTransferService.startSend(context, tid, uri, pickedName, pickedSize)
+            }.onFailure { err ->
+                Toast.makeText(context, err.localizedMessage ?: "Failed", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
     val copiedMsg = stringResource(R.string.message_copied)
     val todayLabel = stringResource(R.string.date_today)
     val yesterdayLabel = stringResource(R.string.date_yesterday)
@@ -396,6 +443,56 @@ fun ChatScreen(
                 }
             }
 
+            transferProgress?.let { prog ->
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = when (prog.status) {
+                                    "completed" -> "${stringResource(R.string.ft_done_short)}: ${prog.fileName}"
+                                    "failed" -> "${stringResource(R.string.ft_failed)}: ${prog.fileName}"
+                                    "cancelled", "declined" -> "${stringResource(R.string.ft_declined)}: ${prog.fileName}"
+                                    else -> "${prog.fileName} (${formatFileSize(prog.sizeBytes)}) · ${prog.percent}%"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(
+                                onClick = {
+                                    if (prog.status == "transferring" || prog.status == "connecting") {
+                                        val ci = android.content.Intent(context, P2pFileTransferService::class.java).apply {
+                                            action = P2pFileTransferService.ACTION_CANCEL
+                                        }
+                                        context.startService(ci)
+                                    } else {
+                                        P2pFileTransferService.clearProgress()
+                                    }
+                                },
+                                modifier = Modifier.size(26.dp)
+                            ) {
+                                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.cancel), modifier = Modifier.size(16.dp))
+                            }
+                        }
+                        if (prog.status == "transferring" || prog.status == "connecting") {
+                            Spacer(Modifier.height(4.dp))
+                            LinearProgressIndicator(
+                                progress = { prog.percent / 100f },
+                                modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape)
+                            )
+                        }
+                    }
+                }
+            }
+
             Surface(
                 color = MaterialTheme.colorScheme.surface,
                 modifier = Modifier.fillMaxWidth()
@@ -403,10 +500,20 @@ fun ChatScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    IconButton(
+                        onClick = { filePicker.launch(arrayOf("*/*")) },
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AttachFile,
+                            contentDescription = stringResource(R.string.ft_attach),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     SoftTextField(
                         value = input,
                         onValueChange = { input = it },

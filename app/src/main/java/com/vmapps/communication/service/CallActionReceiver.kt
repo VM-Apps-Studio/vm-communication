@@ -7,6 +7,7 @@ import androidx.core.app.NotificationManagerCompat
 import com.google.firebase.auth.FirebaseAuth
 import com.vmapps.communication.call.CallSignalingRepository
 import com.vmapps.communication.call.HandledCallsStore
+import kotlinx.coroutines.launch
 
 class CallActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -22,6 +23,17 @@ class CallActionReceiver : BroadcastReceiver() {
                     NotificationManagerCompat.from(context).cancel(VMFirebaseMessagingService.CALL_NOTIF_ID)
                 }
                 IncomingCallListenerService.stopRingtoneOnly()
+            }
+            com.vmapps.communication.transfer.P2pFileTransferService.ACTION_DECLINE_OFFER -> {
+                val transferId = intent.getStringExtra(com.vmapps.communication.transfer.P2pFileTransferService.EXTRA_TRANSFER_ID).orEmpty()
+                if (transferId.isNotBlank()) {
+                    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                        com.vmapps.communication.transfer.FileTransferSignalingRepository().updateStatus(transferId, "declined")
+                    }
+                }
+                runCatching {
+                    NotificationManagerCompat.from(context).cancel(com.vmapps.communication.transfer.P2pFileTransferService.FT_OFFER_NOTIF_ID)
+                }
             }
             Intent.ACTION_BOOT_COMPLETED -> {
                 if (FirebaseAuth.getInstance().currentUser != null) {

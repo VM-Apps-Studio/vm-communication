@@ -60,8 +60,14 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="com.vmapps.communication.ACTION_DECLINE_CALL" />
+                <action android:name="com.vmapps.communication.FT_DECLINE_OFFER" />
             </intent-filter>
         </receiver>
+
+        <service
+            android:name=".transfer.P2pFileTransferService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <service
             android:name=".service.IncomingCallListenerService"

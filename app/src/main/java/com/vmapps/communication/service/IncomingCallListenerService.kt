@@ -32,6 +32,8 @@ class IncomingCallListenerService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var watchJob: Job? = null
+    private var fileWatchJob: Job? = null
+    private var lastOfferId: String = ""
     private var tonePlayer: CallTonePlayer? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var lastNotifiedCallId: String = ""
@@ -89,6 +91,22 @@ class IncomingCallListenerService : Service() {
     }
 
     private fun startWatching(uid: String) {
+        if (fileWatchJob?.isActive != true) {
+            val ftRepo = com.vmapps.communication.transfer.FileTransferSignalingRepository()
+            fileWatchJob = serviceScope.launch {
+                ftRepo.observeIncomingOffer(uid).collectLatest { offer ->
+                    if (offer != null && offer.transferId != lastOfferId) {
+                        lastOfferId = offer.transferId
+                        com.vmapps.communication.transfer.P2pFileTransferService.showIncomingOfferNotification(
+                            this@IncomingCallListenerService,
+                            offer
+                        )
+                    } else if (offer == null) {
+                        lastOfferId = ""
+                    }
+                }
+            }
+        }
         if (watchJob?.isActive == true) return
         val repo = CallSignalingRepository()
         watchJob = serviceScope.launch {
@@ -137,6 +155,7 @@ class IncomingCallListenerService : Service() {
     override fun onDestroy() {
         activeInstance = null
         watchJob?.cancel()
+        fileWatchJob?.cancel()
         tonePlayer?.stopAll()
         runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
         VMFirebaseMessagingService.cancelIncomingCallNotification(this)
