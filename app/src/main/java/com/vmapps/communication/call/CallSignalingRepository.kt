@@ -51,8 +51,13 @@ class CallSignalingRepository(
     /**
      * Fire-and-forget termination that survives screen dismissal/Back press so the call never stays stuck "ringing".
      */
+    private fun isTerminalStatus(status: String): Boolean {
+        return status == "ended" || status == "declined" || status == "missed"
+    }
+
     fun endCallImmediately(callId: String, status: String = "ended") {
         if (callId.isBlank()) return
+        HandledCallsStore.markHandled(callId)
         repoScope.launch {
             runCatching {
                 db.collection("calls").document(callId)
@@ -80,7 +85,24 @@ class CallSignalingRepository(
                 resolvedPeer = chatId.split("_").firstOrNull { it.isNotBlank() && it != callerUid }.orEmpty()
             }
         }
+        // Close any leftover calling/ringing calls created by this caller to prevent phantom re-ringing
+        if (callerUid.isNotBlank()) {
+            runCatching {
+                val staleSnap = db.collection("calls")
+                    .whereEqualTo("callerUid", callerUid)
+                    .get()
+                    .await()
+                val nowMs = System.currentTimeMillis()
+                staleSnap.documents.forEach { d ->
+                    val st = d.getString("status")?.lowercase().orEmpty()
+                    if (st == "calling" || st == "ringing") {
+                        d.reference.update("status", "ended", "updatedAt", nowMs)
+                    }
+                }
+            }
+        }
         val docRef = db.collection("calls").document()
+        HandledCallsStore.markHandled(docRef.id)
         val participants = listOfNotNull(
             callerUid.takeIf { it.isNotBlank() },
             resolvedPeer.takeIf { it.isNotBlank() }
@@ -116,13 +138,14 @@ class CallSignalingRepository(
                     trySend(null)
                     return@addSnapshotListener
                 }
-                val cutoff = System.currentTimeMillis() - 60_000L
+                val cutoff = System.currentTimeMillis() - 35_000L
                 val incoming = snap.documents
                     .mapNotNull { doc ->
+                        if (HandledCallsStore.isHandled(doc.id)) return@mapNotNull null
                         val status = doc.getString("status")?.lowercase().orEmpty()
                         val caller = doc.getString("callerId") ?: doc.getString("callerUid").orEmpty()
                         val createdAt = doc.getLong("createdAt") ?: 0L
-                        if ((status == "calling" || status == "ringing") && caller.isNotBlank() && caller != myUid && (createdAt == 0L || createdAt >= cutoff)) {
+                        if ((status == "calling" || status == "ringing") && caller.isNotBlank() && caller != myUid && createdAt >= cutoff) {
                             IncomingCall(
                                 callId = doc.id,
                                 chatId = doc.getString("chatId").orEmpty(),
@@ -142,9 +165,12 @@ class CallSignalingRepository(
     suspend fun updateCallStatus(callId: String, status: String) {
         if (callId.isBlank()) return
         runCatching {
-            db.collection("calls").document(callId)
-                .update("status", status, "updatedAt", System.currentTimeMillis())
-                .await()
+            val docRef = db.collection("calls").document(callId)
+            if (!isTerminalStatus(status.lowercase())) {
+                val cur = docRef.get().await().getString("status")?.lowercase().orEmpty()
+                if (isTerminalStatus(cur)) return@runCatching
+            }
+            docRef.update("status", status, "updatedAt", System.currentTimeMillis()).await()
         }
     }
 

@@ -250,4 +250,7 @@
     <string name="date_today">आज</string>
     <string name="date_yesterday">कल</string>
     <string name="more_options">अन्य विकल्प</string>
+    <string name="notif_channel_calls">आने वाली कॉल्स</string>
+    <string name="notif_channel_service">बैकग्राउंड कॉल सेवा</string>
+    <string name="bg_listener_status">आने वाली कॉल के लिए तैयार</string>
 </resources>

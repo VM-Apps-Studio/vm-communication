@@ -250,4 +250,7 @@
     <string name="date_today">Today</string>
     <string name="date_yesterday">Yesterday</string>
     <string name="more_options">More options</string>
+    <string name="notif_channel_calls">Incoming Calls</string>
+    <string name="notif_channel_service">Background Call Listener</string>
+    <string name="bg_listener_status">Ready for incoming calls</string>
 </resources>

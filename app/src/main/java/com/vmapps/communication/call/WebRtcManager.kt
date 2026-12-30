@@ -92,7 +92,7 @@ class WebRtcManager(
                 .builder(context.applicationContext)
                 .createAudioDeviceModule()
 
-            val encoderFactory = DefaultVideoEncoderFactory(egl.eglBaseContext, true, true)
+            val encoderFactory = DefaultVideoEncoderFactory(egl.eglBaseContext, true, false)
             val decoderFactory = DefaultVideoDecoderFactory(egl.eglBaseContext)
 
             peerConnectionFactory = PeerConnectionFactory.builder()
@@ -186,9 +186,10 @@ class WebRtcManager(
                 surfaceTextureHelper = SurfaceTextureHelper.create("CaptureThread", egl.eglBaseContext)
                 videoSource = factory.createVideoSource(capturer.isScreencast)
                 capturer.initialize(surfaceTextureHelper, context.applicationContext, videoSource!!.capturerObserver)
-                val hdStarted = runCatching { capturer.startCapture(1280, 720, 30) }.isSuccess
-                if (!hdStarted) {
-                    runCatching { capturer.startCapture(640, 480, 30) }
+                // Balanced 640x480@24fps prevents camera/MediaCodec thermal freeze across mixed Android chipsets
+                val vgaStarted = runCatching { capturer.startCapture(640, 480, 24) }.isSuccess
+                if (!vgaStarted) {
+                    runCatching { capturer.startCapture(480, 360, 20) }
                 }
                 localVideoTrack = factory.createVideoTrack("vm_video_track", videoSource).apply {
                     setEnabled(true)
@@ -206,13 +207,37 @@ class WebRtcManager(
     }
 
     fun attachLocalSink(sink: SurfaceViewRenderer) {
+        val old = localVideoSink
+        if (old != null && old !== sink) {
+            runCatching { localVideoTrack?.removeSink(old) }
+        }
         localVideoSink = sink
-        runCatching { localVideoTrack?.addSink(sink) }
+        runCatching {
+            localVideoTrack?.removeSink(sink)
+            localVideoTrack?.addSink(sink)
+        }
+    }
+
+    fun detachLocalSink(sink: SurfaceViewRenderer) {
+        runCatching { localVideoTrack?.removeSink(sink) }
+        if (localVideoSink === sink) localVideoSink = null
     }
 
     fun attachRemoteSink(sink: SurfaceViewRenderer) {
+        val old = remoteVideoSink
+        if (old != null && old !== sink) {
+            runCatching { remoteVideoTrack?.removeSink(old) }
+        }
         remoteVideoSink = sink
-        runCatching { remoteVideoTrack?.addSink(sink) }
+        runCatching {
+            remoteVideoTrack?.removeSink(sink)
+            remoteVideoTrack?.addSink(sink)
+        }
+    }
+
+    fun detachRemoteSink(sink: SurfaceViewRenderer) {
+        runCatching { remoteVideoTrack?.removeSink(sink) }
+        if (remoteVideoSink === sink) remoteVideoSink = null
     }
 
     private fun createCameraCapturer(): CameraVideoCapturer? = runCatching {
@@ -282,7 +307,12 @@ class WebRtcManager(
                     val track = stream?.videoTracks?.firstOrNull() ?: return
                     remoteVideoTrack = track
                     runCatching { track.setEnabled(true) }
-                    remoteVideoSink?.let { runCatching { track.addSink(it) } }
+                    remoteVideoSink?.let { sink ->
+                        runCatching {
+                            track.removeSink(sink)
+                            track.addSink(sink)
+                        }
+                    }
                     onRemoteVideoTrack(track)
                 }
 
@@ -323,10 +353,10 @@ class WebRtcManager(
                 runCatching {
                     val params = sender?.parameters
                     if (params != null && params.encodings.isNotEmpty()) {
-                        params.encodings[0].minBitrateBps = 400_000
-                        params.encodings[0].maxBitrateBps = 2_200_000
-                        params.encodings[0].maxFramerate = 30
-                        params.degradationPreference = RtpParameters.DegradationPreference.BALANCED
+                        params.encodings[0].minBitrateBps = 120_000
+                        params.encodings[0].maxBitrateBps = 1_100_000
+                        params.encodings[0].maxFramerate = 24
+                        params.degradationPreference = RtpParameters.DegradationPreference.MAINTAIN_FRAMERATE
                         sender.parameters = params
                     }
                 }

@@ -31,7 +31,6 @@ class AccessControlRepository(
         val listener = db.collection("app_config").document("access")
             .addSnapshotListener { snap, err ->
                 if (err != null) {
-                    trySend(AccessConfig())
                     return@addSnapshotListener
                 }
                 if (snap == null || !snap.exists()) {

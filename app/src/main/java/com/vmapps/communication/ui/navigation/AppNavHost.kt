@@ -30,6 +30,8 @@ import com.vmapps.communication.R
 import com.vmapps.communication.auth.AuthRepository
 import com.vmapps.communication.call.CallSignalingRepository
 import com.vmapps.communication.call.CallTonePlayer
+import com.vmapps.communication.PendingAnswerCall
+import com.vmapps.communication.call.HandledCallsStore
 import com.vmapps.communication.call.IncomingCall
 import com.vmapps.communication.chat.ChatRepository
 import com.vmapps.communication.data.AccessConfig
@@ -37,6 +39,7 @@ import com.vmapps.communication.data.AccessControlRepository
 import com.vmapps.communication.data.ContactsRepository
 import com.vmapps.communication.data.PreferencesManager
 import com.vmapps.communication.data.PresenceManager
+import com.vmapps.communication.service.IncomingCallListenerService
 import com.vmapps.communication.service.VMFirebaseMessagingService
 import com.vmapps.communication.ui.components.UpdateDialog
 import com.vmapps.communication.ui.screens.*
@@ -45,7 +48,12 @@ import com.vmapps.communication.update.ReleaseInfo
 import kotlinx.coroutines.launch
 
 @Composable
-fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
+fun AppNavHost(
+    prefs: PreferencesManager,
+    activity: ComponentActivity,
+    pendingAnswerCall: PendingAnswerCall? = null,
+    onPendingAnswerConsumed: () -> Unit = {}
+) {
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
     val authRepo = remember { AuthRepository() }
@@ -69,11 +77,12 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
     val isAdmin = signedInUid.isNotBlank() &&
         accessConfig.adminUid.isNotBlank() &&
         accessConfig.adminUid == signedInUid
+    val myAccessStatus = myProfile?.accessStatus?.trim()?.lowercase().orEmpty()
+    val isSuspended = myAccessStatus == "suspended"
     val isAccessBlocked = signedInUid.isNotBlank() &&
-        accessConfig.requireApproval &&
         !isAdmin &&
         myProfile != null &&
-        myProfile?.accessStatus != "approved"
+        (isSuspended || (accessConfig.requireApproval && myAccessStatus != "approved"))
     val pendingRequests by remember(signedInUid) {
         contactsRepo.observeIncomingRequests(signedInUid)
     }.collectAsState(initial = emptyList())
@@ -82,15 +91,22 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
         onDispose { tonePlayer.stopAll() }
     }
 
-    LaunchedEffect(signedInUid, hideLastSeen) {
+    LaunchedEffect(signedInUid, hideLastSeen, isAccessBlocked) {
         if (signedInUid.isNotBlank()) {
             VMFirebaseMessagingService.ensureChannel(activity)
             VMFirebaseMessagingService.syncCurrentFcmToken()
+            if (!isAccessBlocked) {
+                IncomingCallListenerService.start(activity)
+            } else {
+                IncomingCallListenerService.stop(activity)
+            }
             if (hideLastSeen) {
                 presenceManager.setOffline(signedInUid)
             } else {
                 presenceManager.setOnline(signedInUid)
             }
+        } else {
+            IncomingCallListenerService.stop(activity)
         }
     }
 
@@ -99,7 +115,26 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
     }.collectAsState(initial = null)
 
     var handledCallIds by remember { mutableStateOf(setOf<String>()) }
-    val activeIncoming = incomingCall?.takeIf { !isInCall && it.callId !in handledCallIds }
+    val activeIncoming = incomingCall?.takeIf {
+        !isAccessBlocked &&
+            !isInCall &&
+            it.callId !in handledCallIds &&
+            !HandledCallsStore.isHandled(it.callId)
+    }
+
+    LaunchedEffect(pendingAnswerCall, signedInUid, isAccessBlocked) {
+        val ans = pendingAnswerCall ?: return@LaunchedEffect
+        if (signedInUid.isNotBlank() && !isAccessBlocked && !HandledCallsStore.isHandled(ans.callId)) {
+            handledCallIds = handledCallIds + ans.callId
+            HandledCallsStore.markHandled(ans.callId)
+            VMFirebaseMessagingService.cancelIncomingCallNotification(activity)
+            IncomingCallListenerService.stopRingtoneOnly()
+            tonePlayer.stopAll()
+            scope.launch { signalingRepo.updateCallStatus(ans.callId, "accepted") }
+            navController.navigate("incoming_call/${ans.callId}/${ans.chatId}/${ans.isVideo}")
+        }
+        onPendingAnswerConsumed()
+    }
 
     LaunchedEffect(activeIncoming?.callId) {
         if (activeIncoming != null) {
@@ -152,33 +187,42 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
         )
     }
 
+    if (isAccessBlocked) {
+        tonePlayer.stopAll()
+        VMFirebaseMessagingService.cancelIncomingCallNotification(activity)
+        AccessGateScreen(
+            isSuspended = isSuspended,
+            onRefresh = { scope.launch { authRepo.fetchMyProfile() } },
+            onSignOut = {
+                IncomingCallListenerService.stop(activity)
+                authRepo.signOut()
+                handledCallIds = emptySet()
+            }
+        )
+        return
+    }
+
     if (activeIncoming != null) {
         IncomingCallOverlay(
             call = activeIncoming,
             onAccept = {
                 handledCallIds = handledCallIds + activeIncoming.callId
+                HandledCallsStore.markHandled(activeIncoming.callId)
+                VMFirebaseMessagingService.cancelIncomingCallNotification(activity)
+                IncomingCallListenerService.stopRingtoneOnly()
                 tonePlayer.stopAll()
                 scope.launch { signalingRepo.updateCallStatus(activeIncoming.callId, "accepted") }
                 navController.navigate("incoming_call/${activeIncoming.callId}/${activeIncoming.chatId}/${activeIncoming.isVideo}")
             },
             onDecline = {
                 handledCallIds = handledCallIds + activeIncoming.callId
+                HandledCallsStore.markHandled(activeIncoming.callId)
+                VMFirebaseMessagingService.cancelIncomingCallNotification(activity)
+                IncomingCallListenerService.stopRingtoneOnly()
                 tonePlayer.stopAll()
                 signalingRepo.endCallImmediately(activeIncoming.callId, "declined")
             }
         )
-    }
-
-    if (isAccessBlocked) {
-        AccessGateScreen(
-            isSuspended = myProfile?.accessStatus == "suspended",
-            onRefresh = { scope.launch { authRepo.fetchMyProfile() } },
-            onSignOut = {
-                authRepo.signOut()
-                handledCallIds = emptySet()
-            }
-        )
-        return
     }
 
     NavHost(navController = navController, startDestination = startDestination) {
@@ -359,7 +403,12 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
                 isVideo = isVideo,
                 signalingRepo = signalingRepo,
                 peerUid = targetPeerUid,
-                onEndCall = { navController.popBackStack() }
+                onEndCall = {
+                    val cur = navController.currentBackStackEntry?.destination?.route.orEmpty()
+                    if (cur.startsWith("call/") || cur.startsWith("incoming_call/")) {
+                        navController.popBackStack()
+                    }
+                }
             )
         }
         composable("incoming_call/{callId}/{chatId}/{isVideo}") { backStack ->
@@ -377,7 +426,12 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
                 isVideo = isVideo,
                 signalingRepo = signalingRepo,
                 incomingCallId = callId,
-                onEndCall = { navController.popBackStack() }
+                onEndCall = {
+                    val cur = navController.currentBackStackEntry?.destination?.route.orEmpty()
+                    if (cur.startsWith("call/") || cur.startsWith("incoming_call/")) {
+                        navController.popBackStack()
+                    }
+                }
             )
         }
         composable("settings") {
@@ -392,6 +446,7 @@ fun AppNavHost(prefs: PreferencesManager, activity: ComponentActivity) {
                 isAdmin = isAdmin,
                 onOpenAdminPanel = { navController.navigate("admin_panel") },
                 onSignedOut = {
+                    IncomingCallListenerService.stop(activity)
                     pendingLoginBanner = null
                     handledCallIds = emptySet()
                     navController.navigate("login") {

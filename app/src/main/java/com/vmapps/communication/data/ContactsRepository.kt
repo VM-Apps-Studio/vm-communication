@@ -24,9 +24,28 @@ class ContactsRepository(
         userSnap.toObject(UserProfile::class.java)?.copy(uid = uid)
     }
 
+    private suspend fun verifyApprovalGate(myUid: String, otherUid: String) {
+        val cfgSnap = runCatching { db.collection("app_config").document("access").get().await() }.getOrNull()
+        val requireApproval = cfgSnap?.getBoolean("requireApproval") ?: false
+        val adminUid = cfgSnap?.getString("adminUid").orEmpty().trim()
+        if (!requireApproval) return
+
+        val myStatus = db.collection("users").document(myUid).get().await()
+            .getString("accessStatus")?.trim()?.lowercase().orEmpty().ifBlank { "pending" }
+        if (myUid != adminUid && myStatus != "approved") {
+            error("Your account is waiting for owner approval.")
+        }
+        val otherStatus = db.collection("users").document(otherUid).get().await()
+            .getString("accessStatus")?.trim()?.lowercase().orEmpty().ifBlank { "pending" }
+        if (otherUid != adminUid && otherStatus != "approved") {
+            error("This user is still waiting for owner approval.")
+        }
+    }
+
     suspend fun sendFriendRequest(target: UserProfile): Result<Unit> = runCatching {
         val uid = myUid ?: error("Not signed in")
         if (target.uid == uid) error("Cannot add yourself")
+        verifyApprovalGate(uid, target.uid)
         val myProfile = db.collection("users").document(uid).get().await()
             .toObject(UserProfile::class.java)
             ?: UserProfile(uid = uid, name = auth.currentUser?.displayName.orEmpty(), handle = "")
@@ -88,6 +107,7 @@ class ContactsRepository(
 
     suspend fun acceptRequest(entry: ContactEntry): Result<Unit> = runCatching {
         val uid = myUid ?: error("Not signed in")
+        verifyApprovalGate(uid, entry.otherUid)
         val myProfile = db.collection("users").document(uid).get().await()
             .toObject(UserProfile::class.java)
             ?: UserProfile(uid = uid, name = auth.currentUser?.displayName.orEmpty())

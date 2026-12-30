@@ -1,6 +1,10 @@
 package com.vmapps.communication.ui.screens
 
 import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.os.PowerManager
+import android.view.WindowManager
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -19,6 +23,7 @@ import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,6 +39,7 @@ import com.vmapps.communication.R
 import com.vmapps.communication.call.CallSignalingRepository
 import com.vmapps.communication.call.CallState
 import com.vmapps.communication.call.CallTonePlayer
+import com.vmapps.communication.call.HandledCallsStore
 import com.vmapps.communication.call.IceCandidatePayload
 import com.vmapps.communication.call.WebRtcManager
 import kotlinx.coroutines.delay
@@ -62,7 +68,7 @@ fun AudioCallScreen(
     var muted by remember { mutableStateOf(false) }
     var speakerOn by remember { mutableStateOf(isVideo) }
     var videoEnabled by remember { mutableStateOf(isVideo) }
-    var callId by remember { mutableStateOf(incomingCallId) }
+    var callId by rememberSaveable { mutableStateOf(incomingCallId) }
     var callState by remember { mutableStateOf(if (isCaller) CallState.CALLING else CallState.CONNECTING) }
     var elapsedSec by remember { mutableIntStateOf(0) }
     var hasRemoteVideo by remember { mutableStateOf(false) }
@@ -73,7 +79,7 @@ fun AudioCallScreen(
     var answerSent by remember { mutableStateOf(false) }
     var offerApplied by remember { mutableStateOf(false) }
     var iceRestartAttempted by remember { mutableStateOf(false) }
-    var callStarted by remember { mutableStateOf(false) }
+    var callStarted by rememberSaveable { mutableStateOf(false) }
     var endedHandled by remember { mutableStateOf(false) }
     var disconnectDebounceActive by remember { mutableStateOf(false) }
 
@@ -109,10 +115,38 @@ fun AudioCallScreen(
     val webRtcManager = remember { WebRtcManager(context) }
     val tonePlayer = remember { CallTonePlayer(context) }
 
-    DisposableEffect(Unit) {
+    // Smart screen policy:
+    // - Video call: ALWAYS keep screen ON (never sleep, never trigger proximity off).
+    // - Audio call with Speaker ON: keep screen ON.
+    // - Audio call with Earpiece (Speaker OFF): enable proximity sensor so ear turns screen off safely.
+    val useProximityOff = !isVideo && !speakerOn
+    DisposableEffect(useProximityOff) {
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val proxLock = if (useProximityOff && pm?.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK) == true) {
+            runCatching {
+                pm.newWakeLock(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, "vmcomm:proximity_call").apply {
+                    setReferenceCounted(false)
+                    acquire(4 * 60 * 60 * 1000L)
+                }
+            }.getOrNull()
+        } else null
         onDispose {
+            runCatching {
+                if (proxLock?.isHeld == true) {
+                    proxLock.release(PowerManager.RELEASE_FLAG_WAIT_FOR_NO_PROXIMITY)
+                }
+            }
+        }
+    }
+
+    DisposableEffect(Unit) {
+        val window = (context as? Activity)?.window
+        window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             if (!endedHandled && callId.isNotBlank()) {
                 endedHandled = true
+                HandledCallsStore.markHandled(callId)
                 signalingRepo.endCallImmediately(callId, "ended")
             }
             tonePlayer.stopAll()
@@ -196,6 +230,10 @@ fun AudioCallScreen(
                                 delay(2500L)
                                 if (disconnectDebounceActive && callState == CallState.CONNECTED) {
                                     callState = CallState.RECONNECTING
+                                }
+                                delay(2000L)
+                                if (disconnectDebounceActive && callState == CallState.RECONNECTING) {
+                                    webRtcManager.restartIce()
                                 }
                             }
                         } else if (callState != CallState.CONNECTED) {
@@ -342,7 +380,10 @@ fun AudioCallScreen(
                             }
                         }
                     },
-                    onRelease = { renderer -> runCatching { renderer.release() } },
+                    onRelease = { renderer ->
+                        webRtcManager.detachRemoteSink(renderer)
+                        runCatching { renderer.release() }
+                    },
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -413,7 +454,10 @@ fun AudioCallScreen(
                             }
                         }
                     },
-                    onRelease = { renderer -> runCatching { renderer.release() } },
+                    onRelease = { renderer ->
+                        webRtcManager.detachLocalSink(renderer)
+                        runCatching { renderer.release() }
+                    },
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .statusBarsPadding()
