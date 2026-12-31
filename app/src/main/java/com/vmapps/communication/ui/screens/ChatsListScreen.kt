@@ -39,6 +39,7 @@ import com.vmapps.communication.chat.ChatRepository
 import com.vmapps.communication.data.ContactsRepository
 import com.vmapps.communication.data.PresenceManager
 import com.vmapps.communication.ui.components.CompactFilterChipRow
+import com.vmapps.communication.ui.components.VmSlimTopSearchBar
 import com.vmapps.communication.ui.components.EmptyStateCard
 import com.vmapps.communication.ui.components.ProfileAvatar
 import com.vmapps.communication.ui.components.SoftTextField
@@ -174,26 +175,11 @@ fun ChatsListScreen(
                     )
                 )
             } else if (showSearch) {
-                TopAppBar(
-                    navigationIcon = {
-                        IconButton(onClick = { showSearch = false; searchQuery = "" }) {
-                            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.cancel))
-                        }
-                    },
-                    title = {
-                        SoftTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            placeholder = stringResource(R.string.search_chats),
-                            leadingIcon = Icons.Default.Search,
-                            showClear = true,
-                            modifier = Modifier.fillMaxWidth().padding(end = 12.dp)
-                        )
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        titleContentColor = MaterialTheme.colorScheme.onSurface
-                    )
+                VmSlimTopSearchBar(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = stringResource(R.string.search_chats),
+                    onClose = { showSearch = false; searchQuery = "" }
                 )
             } else {
                 TopAppBar(

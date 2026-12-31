@@ -62,6 +62,7 @@ import com.vmapps.communication.ui.components.ProfileAvatar
 import com.vmapps.communication.ui.components.SettingsGroupCard
 import com.vmapps.communication.ui.components.SettingsSectionHeader
 import com.vmapps.communication.ui.components.SoftTextField
+import com.vmapps.communication.ui.components.VmSlimTopSearchBar
 import com.vmapps.communication.ui.components.VmBottomBar
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -212,49 +213,34 @@ fun ContactsScreen(
                     )
                 )
             } else if (showSearch) {
-                TopAppBar(
-                    navigationIcon = {
-                        IconButton(onClick = {
-                            showSearch = false
-                            searchInput = ""
-                            errorMsg = null
-                            statusMsg = null
-                            foundUser = null
-                        }) {
-                            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.cancel))
-                        }
+                VmSlimTopSearchBar(
+                    value = searchInput,
+                    onValueChange = { searchInput = it },
+                    placeholder = stringResource(R.string.search_handle),
+                    onClose = {
+                        showSearch = false
+                        searchInput = ""
+                        errorMsg = null
+                        statusMsg = null
+                        foundUser = null
                     },
-                    title = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.fillMaxWidth().padding(end = 8.dp)
+                    onImeSearch = doSearch,
+                    trailingAction = {
+                        FilledTonalButton(
+                            onClick = doSearch,
+                            enabled = !searching && searchInput.trim().removePrefix("@").length >= 3,
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                            modifier = Modifier.height(36.dp)
                         ) {
-                            SoftTextField(
-                                value = searchInput,
-                                onValueChange = { searchInput = it },
-                                placeholder = stringResource(R.string.search_handle),
-                                leadingIcon = Icons.Default.Search,
-                                imeAction = ImeAction.Search,
-                                onImeAction = doSearch,
-                                showClear = true,
-                                modifier = Modifier.weight(1f)
+                            Text(
+                                text = stringResource(R.string.search_btn),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
                             )
-                            FilledTonalButton(
-                                onClick = doSearch,
-                                enabled = !searching && searchInput.trim().removePrefix("@").length >= 3,
-                                shape = CircleShape,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                                modifier = Modifier.height(40.dp)
-                            ) {
-                                Text(stringResource(R.string.search_btn), style = MaterialTheme.typography.labelLarge)
-                            }
                         }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        titleContentColor = MaterialTheme.colorScheme.onSurface
-                    )
+                    }
                 )
             } else {
                 TopAppBar(
