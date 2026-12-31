@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
+    <files-path name="updates_files" path="updates/" />
     <external-cache-path name="updates" path="." />
     <cache-path name="updates_internal" path="." />
 </paths>

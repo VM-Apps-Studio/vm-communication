@@ -286,9 +286,13 @@ fun SettingsScreen(
                                             release.versionName,
                                             release.versionCode
                                         )
-                                        if (newer && !release.apkUrl.isNullOrBlank()) {
-                                            updateState = UpdateStatusState.AVAILABLE
-                                            availableRelease = release
+                                        if (newer) {
+                                            if (!release.apkUrl.isNullOrBlank()) {
+                                                updateState = UpdateStatusState.AVAILABLE
+                                                availableRelease = release
+                                            } else {
+                                                updateState = UpdateStatusState.FAILED
+                                            }
                                         } else {
                                             updateState = UpdateStatusState.UP_TO_DATE
                                         }

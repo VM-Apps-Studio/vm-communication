@@ -17,7 +17,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
@@ -26,7 +26,7 @@ jobs:
           distribution: 'temurin'
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v5
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Write google-services.json
         env:
@@ -88,10 +88,16 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
         run: |
-          git clone https://x-access-token:${GH_TOKEN}@github.com/VM-Apps-Studio/vm-app-releases.git releases-repo
+          git clone "https://x-access-token:${GH_TOKEN}@github.com/VM-Apps-Studio/vm-app-releases.git" releases-repo
           cd releases-repo
-          python3 - << 'PYEOF'
-          import json, os
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          for attempt in 1 2 3 4 5; do
+            git fetch origin main
+            git reset --hard origin/main
+            python3 - << 'PYEOF'
+          import datetime, json, os
           vname = "${{ steps.ver.outputs.name }}"
           vcode = int("${{ steps.ver.outputs.code }}")
           tag = "${{ steps.ver.outputs.tag }}"
@@ -105,13 +111,25 @@ jobs:
               "versionName": vname,
               "versionCode": vcode,
               "apkUrl": apk_url,
-              "notes": f"VM Communication v{vname} (Build {vcode})"
+              "notes": f"VM Communication v{vname} (Build {vcode})",
+              "updatedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
           }
           with open(path, "w", encoding="utf-8") as f:
               json.dump(data, f, indent=2)
               f.write("\n")
           PYEOF
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add versions.json
-          git diff --cached --quiet || (git commit -m "chore: update vm-communication to v${{ steps.ver.outputs.name }} (${{ steps.ver.outputs.code }})" && git push)
+            git add versions.json
+            if git diff --cached --quiet; then
+              echo "versions.json already up to date"
+              exit 0
+            fi
+            git commit -m "chore: update vm-communication to v${{ steps.ver.outputs.name }} (${{ steps.ver.outputs.code }})"
+            if git push origin main; then
+              echo "Pushed versions.json on attempt $attempt"
+              exit 0
+            fi
+            echo "Push conflict on attempt $attempt, retrying..."
+            sleep 3
+          done
+          echo "::error::Failed to update versions.json after 5 attempts"
+          exit 1
