@@ -47,6 +47,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.vmapps.communication.R
@@ -78,6 +79,7 @@ fun ContactsScreen(
     val scope = rememberCoroutineScope()
     var myHandle by remember { mutableStateOf("") }
     var searchInput by remember { mutableStateOf("") }
+    var showSearch by remember { mutableStateOf(false) }
     var searching by remember { mutableStateOf(false) }
     var foundUser by remember { mutableStateOf<UserProfile?>(null) }
     var sentRequests by remember { mutableStateOf<List<UserProfile>>(emptyList()) }
@@ -209,6 +211,51 @@ fun ContactsScreen(
                         titleContentColor = MaterialTheme.colorScheme.onSurface
                     )
                 )
+            } else if (showSearch) {
+                TopAppBar(
+                    navigationIcon = {
+                        IconButton(onClick = {
+                            showSearch = false
+                            searchInput = ""
+                            errorMsg = null
+                            statusMsg = null
+                            foundUser = null
+                        }) {
+                            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.cancel))
+                        }
+                    },
+                    title = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth().padding(end = 8.dp)
+                        ) {
+                            SoftTextField(
+                                value = searchInput,
+                                onValueChange = { searchInput = it },
+                                placeholder = stringResource(R.string.search_handle),
+                                leadingIcon = Icons.Default.Search,
+                                imeAction = ImeAction.Search,
+                                onImeAction = doSearch,
+                                showClear = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            FilledTonalButton(
+                                onClick = doSearch,
+                                enabled = !searching && searchInput.trim().removePrefix("@").length >= 3,
+                                shape = CircleShape,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                modifier = Modifier.height(40.dp)
+                            ) {
+                                Text(stringResource(R.string.search_btn), style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        titleContentColor = MaterialTheme.colorScheme.onSurface
+                    )
+                )
             } else {
                 TopAppBar(
                     title = {
@@ -219,6 +266,13 @@ fun ContactsScreen(
                         )
                     },
                     actions = {
+                        IconButton(onClick = { showSearch = true }) {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = stringResource(R.string.search_handle),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         IconButton(onClick = triggerRefresh) {
                             Icon(
                                 imageVector = Icons.Default.Refresh,
@@ -267,40 +321,17 @@ fun ContactsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Handle Search Bar
-            if (!selectionMode) {
+            // Handle Search Results (search input moved into TopAppBar)
+            if (!selectionMode && (errorMsg != null || statusMsg != null || foundUser != null)) {
+                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
                 SettingsGroupCard {
                     Column(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            SoftTextField(
-                                value = searchInput,
-                                onValueChange = { searchInput = it },
-                                placeholder = stringResource(R.string.search_handle),
-                                leadingIcon = Icons.Default.Search,
-                                imeAction = ImeAction.Search,
-                                onImeAction = doSearch,
-                                showClear = true,
-                                modifier = Modifier.weight(1f)
-                            )
-                            FilledTonalButton(
-                                onClick = doSearch,
-                                enabled = !searching && searchInput.trim().removePrefix("@").length >= 3,
-                                shape = CircleShape,
-                                modifier = Modifier.height(50.dp)
-                            ) {
-                                Text(stringResource(R.string.search_btn))
-                            }
-                        }
-
                         if (errorMsg != null) {
                             Text(errorMsg!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                         }
@@ -395,7 +426,7 @@ fun ContactsScreen(
                     SettingsSectionHeader("${stringResource(R.string.sent_requests)} (${sentRequests.size})")
                     SettingsGroupCard {
                         sentRequests.forEachIndexed { idx, sent ->
-                            if (idx > 0) HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            if (idx > 0) HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.85.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.95f))
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -431,13 +462,18 @@ fun ContactsScreen(
                 }
             }
 
+            }
+
             // Incoming Friend Requests
             if (requests.isNotEmpty() && !selectionMode) {
                 Column {
-                    SettingsSectionHeader("${stringResource(R.string.incoming_requests)} (${requests.size})")
-                    SettingsGroupCard {
+                    Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        SettingsSectionHeader("${stringResource(R.string.incoming_requests)} (${requests.size})")
+                    }
+                    Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
                         requests.forEachIndexed { idx, req ->
-                            if (idx > 0) HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            if (idx > 0) HorizontalDivider(modifier = Modifier.padding(start = 66.dp, end = 16.dp), thickness = 0.85.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.95f))
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -472,24 +508,31 @@ fun ContactsScreen(
                                 }
                             }
                         }
+                        }
                     }
                 }
             }
 
             // My Contacts List
             Column {
-                SettingsSectionHeader(stringResource(R.string.my_contacts))
+                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    SettingsSectionHeader(stringResource(R.string.my_contacts))
+                }
                 if (contacts.isEmpty()) {
                     Spacer(Modifier.height(16.dp))
-                    EmptyStateCard(
-                        icon = Icons.Default.PeopleOutline,
-                        title = stringResource(R.string.my_contacts),
-                        subtitle = stringResource(R.string.no_contacts_yet)
-                    )
+                    Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        EmptyStateCard(
+                            icon = Icons.Default.PeopleOutline,
+                            title = stringResource(R.string.my_contacts),
+                            subtitle = stringResource(R.string.no_contacts_yet)
+                        )
+                    }
                 } else {
-                    SettingsGroupCard {
+                    Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                        HorizontalDivider(thickness = 0.85.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.9f))
                         contacts.forEachIndexed { idx, entry ->
-                            if (idx > 0) HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            if (idx > 0) HorizontalDivider(modifier = Modifier.padding(start = 72.dp, end = 16.dp), thickness = 0.85.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.95f))
                             val isSelected = entry.otherUid in selectedUids
                             val livePeer = peerProfiles[entry.otherUid]
                             val displayName = livePeer?.name?.takeIf { it.isNotBlank() } ?: entry.name.ifBlank { "@${entry.handle}" }
@@ -518,9 +561,9 @@ fun ContactsScreen(
                                             selectedUids = selectedUids + entry.otherUid
                                         }
                                     )
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    .padding(horizontal = 16.dp, vertical = 11.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 if (selectionMode) {
                                     Checkbox(
@@ -533,7 +576,7 @@ fun ContactsScreen(
                                 }
                                 ProfileAvatar(photoUrl = displayPhoto, size = 44.dp, isOnline = onlineMap[entry.otherUid] ?: false)
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(displayName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                                    Text(displayName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     if (displayHandle.isNotBlank()) Text("@$displayHandle", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 if (!selectionMode) {
@@ -616,15 +659,20 @@ fun ContactsScreen(
                                 }
                             }
                         }
+                        HorizontalDivider(thickness = 0.85.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.9f))
+                        }
                     }
                 }
             }
 
             if (blockedUsers.isNotEmpty() && !selectionMode) {
-                SettingsSectionHeader(stringResource(R.string.blocked_users))
+                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    SettingsSectionHeader(stringResource(R.string.blocked_users))
+                }
+                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
                 SettingsGroupCard {
                     blockedUsers.forEachIndexed { idx, entry ->
-                        if (idx > 0) HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        if (idx > 0) HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.85.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.95f))
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -641,6 +689,7 @@ fun ContactsScreen(
                             }
                         }
                     }
+                }
                 }
             }
         }

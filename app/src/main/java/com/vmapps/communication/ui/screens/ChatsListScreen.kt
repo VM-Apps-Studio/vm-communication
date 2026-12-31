@@ -63,6 +63,7 @@ fun ChatsListScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var searchQuery by remember { mutableStateOf("") }
+    var showSearch by remember { mutableStateOf(false) }
     var selectedFilter by remember { mutableStateOf("all") }
     var selectedChatIds by remember { mutableStateOf(setOf<String>()) }
     var selectionMode by remember { mutableStateOf(false) }
@@ -172,6 +173,28 @@ fun ChatsListScreen(
                         titleContentColor = MaterialTheme.colorScheme.onSurface
                     )
                 )
+            } else if (showSearch) {
+                TopAppBar(
+                    navigationIcon = {
+                        IconButton(onClick = { showSearch = false; searchQuery = "" }) {
+                            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.cancel))
+                        }
+                    },
+                    title = {
+                        SoftTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            placeholder = stringResource(R.string.search_chats),
+                            leadingIcon = Icons.Default.Search,
+                            showClear = true,
+                            modifier = Modifier.fillMaxWidth().padding(end = 12.dp)
+                        )
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        titleContentColor = MaterialTheme.colorScheme.onSurface
+                    )
+                )
             } else {
                 TopAppBar(
                     title = {
@@ -182,6 +205,13 @@ fun ChatsListScreen(
                         )
                     },
                     actions = {
+                        IconButton(onClick = { showSearch = true }) {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = stringResource(R.string.search_chats),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         IconButton(onClick = triggerRefresh) {
                             Icon(
                                 imageVector = Icons.Default.Refresh,
@@ -232,29 +262,17 @@ fun ChatsListScreen(
                 color = MaterialTheme.colorScheme.surface,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    SoftTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        placeholder = stringResource(R.string.search_chats),
-                        leadingIcon = Icons.Default.Search,
-                        showClear = true
-                    )
-                    CompactFilterChipRow(
-                        items = listOf(
-                            "all" to stringResource(R.string.filter_all),
-                            "unread" to stringResource(R.string.filter_unread)
-                        ),
-                        selectedKey = selectedFilter,
-                        onSelect = { selectedFilter = it },
-                        modifier = Modifier.padding(bottom = 4.dp)
-                    )
-                }
+                CompactFilterChipRow(
+                    items = listOf(
+                        "all" to stringResource(R.string.filter_all),
+                        "unread" to stringResource(R.string.filter_unread)
+                    ),
+                    selectedKey = selectedFilter,
+                    onSelect = { selectedFilter = it },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                )
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            HorizontalDivider(thickness = 0.85.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.9f))
 
             if (pendingRequestsCount > 0 && !selectionMode) {
                 Surface(
@@ -347,8 +365,9 @@ fun ChatsListScreen(
                             )
                             if (idx < displayedChats.lastIndex) {
                                 HorizontalDivider(
-                                    modifier = Modifier.padding(start = 76.dp, end = 16.dp),
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)
+                                    modifier = Modifier.padding(start = 74.dp, end = 16.dp),
+                                    thickness = 0.85.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.95f)
                                 )
                             }
                         }

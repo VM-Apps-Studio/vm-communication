@@ -217,9 +217,12 @@ fun CallHistoryScreen(
                 color = MaterialTheme.colorScheme.surface,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
                         text = stringResource(R.string.recent),
@@ -237,7 +240,7 @@ fun CallHistoryScreen(
                     )
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            HorizontalDivider(thickness = 0.85.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.9f))
 
             PullToRefreshBox(
                 isRefreshing = isRefreshing,
@@ -265,7 +268,7 @@ fun CallHistoryScreen(
                 } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(top = 6.dp, bottom = 88.dp)
+                        contentPadding = PaddingValues(top = 2.dp, bottom = 104.dp)
                     ) {
                         itemsIndexed(displayedCalls, key = { _, c -> c.callId }) { idx, entry ->
                             val livePeer = peerProfiles[entry.peerUid]
@@ -294,8 +297,9 @@ fun CallHistoryScreen(
                             )
                             if (idx < displayedCalls.lastIndex) {
                                 HorizontalDivider(
-                                    modifier = Modifier.padding(start = 74.dp, end = 16.dp),
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)
+                                    modifier = Modifier.padding(start = 72.dp, end = 16.dp),
+                                    thickness = 0.85.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.95f)
                                 )
                             }
                         }
