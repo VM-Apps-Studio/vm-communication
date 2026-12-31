@@ -44,6 +44,7 @@ import com.vmapps.communication.call.CallTonePlayer
 import com.vmapps.communication.call.HandledCallsStore
 import com.vmapps.communication.call.IceCandidatePayload
 import com.vmapps.communication.call.WebRtcManager
+import com.vmapps.communication.service.ActiveCallService
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.webrtc.PeerConnection
@@ -82,8 +83,8 @@ fun AudioCallScreen(
     var mediaReady by remember { mutableStateOf(false) }
     var pcReady by remember { mutableStateOf(false) }
     var mediaError by remember { mutableStateOf<String?>(null) }
-    var answerSent by remember { mutableStateOf(false) }
-    var offerApplied by remember { mutableStateOf(false) }
+    var lastAppliedAnswerSdp by remember { mutableStateOf("") }
+    var lastAppliedOfferSdp by remember { mutableStateOf("") }
     var iceRestartAttempted by remember { mutableStateOf(false) }
     var callStarted by rememberSaveable { mutableStateOf(false) }
     var endedHandled by remember { mutableStateOf(false) }
@@ -158,10 +159,14 @@ fun AudioCallScreen(
 
     DisposableEffect(Unit) {
         onDispose {
-            if (!endedHandled && callId.isNotBlank()) {
-                endedHandled = true
-                HandledCallsStore.markHandled(callId)
-                signalingRepo.endCallImmediately(callId, "ended")
+            val isConfigChange = hostActivity?.isChangingConfigurations == true
+            if (!isConfigChange) {
+                ActiveCallService.stop(context)
+                if (!endedHandled && callId.isNotBlank()) {
+                    endedHandled = true
+                    HandledCallsStore.markHandled(callId)
+                    signalingRepo.endCallImmediately(callId, "ended")
+                }
             }
             tonePlayer.stopAll()
             webRtcManager.release()
@@ -179,6 +184,8 @@ fun AudioCallScreen(
 
     LaunchedEffect(permissionsGranted, chatId, callerUid, isVideo) {
         if (!permissionsGranted) return@LaunchedEffect
+
+        ActiveCallService.start(context, peerName, isVideo)
 
         val ready = webRtcManager.ensureInitialized()
         if (!ready) {
@@ -235,7 +242,9 @@ fun AudioCallScreen(
                     PeerConnection.IceConnectionState.COMPLETED -> {
                         disconnectDebounceActive = false
                         failedRecoveryActive = false
+                        iceRestartAttempted = false
                         callState = CallState.CONNECTED
+                        tonePlayer.stopAll()
                     }
                     PeerConnection.IceConnectionState.DISCONNECTED -> {
                         // Wait 2.5s before showing Reconnecting to avoid brief jitter flicker
@@ -247,8 +256,12 @@ fun AudioCallScreen(
                                     callState = CallState.RECONNECTING
                                 }
                                 delay(2000L)
-                                if (disconnectDebounceActive && callState == CallState.RECONNECTING) {
-                                    webRtcManager.restartIce()
+                                if (disconnectDebounceActive && callState == CallState.RECONNECTING && isCaller) {
+                                    webRtcManager.restartIce { newOffer ->
+                                        scope.launch {
+                                            signalingRepo.sendOffer(activeId, newOffer.type.canonicalForm(), newOffer.description)
+                                        }
+                                    }
                                 }
                             }
                         } else if (callState != CallState.CONNECTED) {
@@ -260,12 +273,19 @@ fun AudioCallScreen(
                             iceRestartAttempted = true
                             failedRecoveryActive = true
                             callState = CallState.RECONNECTING
-                            webRtcManager.restartIce()
+                            if (isCaller) {
+                                webRtcManager.restartIce { newOffer ->
+                                    scope.launch {
+                                        signalingRepo.sendOffer(activeId, newOffer.type.canonicalForm(), newOffer.description)
+                                    }
+                                }
+                            }
                             scope.launch {
-                                delay(7000L)
+                                delay(12_000L)
                                 if (failedRecoveryActive && callState != CallState.CONNECTED && !endedHandled) {
                                     endedHandled = true
                                     callState = CallState.ENDED
+                                    ActiveCallService.stop(context)
                                     signalingRepo.endCallImmediately(activeId, "ended")
                                     onEndCall()
                                 }
@@ -273,6 +293,7 @@ fun AudioCallScreen(
                         } else if (!failedRecoveryActive && !endedHandled) {
                             endedHandled = true
                             callState = CallState.ENDED
+                            ActiveCallService.stop(context)
                             signalingRepo.endCallImmediately(activeId, "ended")
                             onEndCall()
                         }
@@ -314,7 +335,7 @@ fun AudioCallScreen(
                             onEndCall()
                         }
                     }
-                    "connecting" -> callState = CallState.CONNECTING
+                    "connecting" -> if (callState != CallState.CONNECTED) callState = CallState.CONNECTING
                     "ringing" -> if (isCaller && callState == CallState.CALLING) callState = CallState.RINGING
                     "calling" -> if (isCaller && callState != CallState.CONNECTED && callState != CallState.CONNECTING) callState = CallState.CALLING
                     else -> Unit
@@ -330,8 +351,8 @@ fun AudioCallScreen(
         if (isCaller) {
             launch {
                 signalingRepo.observeAnswer(callId).collect { answer ->
-                    if (answer != null && !answerSent) {
-                        answerSent = true
+                    if (answer != null && answer.sdp.isNotBlank() && answer.sdp != lastAppliedAnswerSdp) {
+                        lastAppliedAnswerSdp = answer.sdp
                         webRtcManager.setRemoteDescription(answer.type, answer.sdp)
                     }
                 }
@@ -339,8 +360,8 @@ fun AudioCallScreen(
         } else {
             launch {
                 signalingRepo.observeOffer(callId).collect { offer ->
-                    if (offer != null && !offerApplied) {
-                        offerApplied = true
+                    if (offer != null && offer.sdp.isNotBlank() && offer.sdp != lastAppliedOfferSdp) {
+                        lastAppliedOfferSdp = offer.sdp
                         webRtcManager.setRemoteDescription(offer.type, offer.sdp) {
                             webRtcManager.createAnswer { answer ->
                                 scope.launch {
@@ -369,6 +390,7 @@ fun AudioCallScreen(
             if (callState == CallState.RINGING || callState == CallState.CALLING) {
                 if (!endedHandled) {
                     endedHandled = true
+                    ActiveCallService.stop(context)
                     signalingRepo.endCallImmediately(callId, "missed")
                     onEndCall()
                 }
@@ -554,6 +576,7 @@ fun AudioCallScreen(
                             endedHandled = true
                             signalingRepo.endCallImmediately(callId, "ended")
                         }
+                        ActiveCallService.stop(context)
                         tonePlayer.stopAll()
                         webRtcManager.release()
                         onEndCall()

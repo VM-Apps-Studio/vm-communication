@@ -200,7 +200,7 @@ class CallSignalingRepository(
         }
         val listener = db.collection("calls").document(callId)
             .addSnapshotListener { snap, _ ->
-                val status = snap?.getString("status") ?: "ringing"
+                val status = snap?.getString("status").orEmpty()
                 trySend(status)
             }
         awaitClose { listener.remove() }
@@ -211,7 +211,7 @@ class CallSignalingRepository(
         runCatching {
             db.collection("calls").document(callId)
                 .update(
-                    "offer", mapOf("type" to type, "sdp" to sdp),
+                    "offer", mapOf("type" to type, "sdp" to sdp, "ts" to System.currentTimeMillis()),
                     "updatedAt", System.currentTimeMillis()
                 )
                 .await()
@@ -226,7 +226,7 @@ class CallSignalingRepository(
             val cur = snap.getString("status")?.lowercase().orEmpty()
             if (cur == "ended" || cur == "declined" || cur == "missed") return@runCatching
             docRef.update(
-                "answer", mapOf("type" to type, "sdp" to sdp),
+                "answer", mapOf("type" to type, "sdp" to sdp, "ts" to System.currentTimeMillis()),
                 "status", "accepted",
                 "updatedAt", System.currentTimeMillis()
             ).await()

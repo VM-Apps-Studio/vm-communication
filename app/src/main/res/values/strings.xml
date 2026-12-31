@@ -277,4 +277,16 @@
     <string name="ft_drive_auth_cancelled">Google Drive permission was cancelled</string>
     <string name="ft_drive_auth_failed">Could not connect Google Drive</string>
     <string name="ft_drive_file_label">Google Drive File</string>
+    <string name="vn_record">Hold to record voice note</string>
+    <string name="vn_slide_cancel">Slide left to cancel</string>
+    <string name="vn_slide_lock">↑ Lock</string>
+    <string name="vn_paused">Paused</string>
+    <string name="vn_preview">Preview</string>
+    <string name="vn_max_reached">2 minute limit reached</string>
+    <string name="vn_perm_required">Microphone permission required for voice notes</string>
+    <string name="vn_too_short">Hold longer to record a voice note</string>
+    <string name="vn_label">Voice note</string>
+    <string name="active_call_channel_name">Ongoing Calls</string>
+    <string name="active_audio_call_notif">Audio call in progress</string>
+    <string name="active_video_call_notif">Video call in progress</string>
 </resources>

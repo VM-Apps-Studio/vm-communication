@@ -5,6 +5,8 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import com.vmapps.communication.util.AppLog
 import org.webrtc.AudioSource
 import org.webrtc.AudioTrack
@@ -75,6 +77,8 @@ class WebRtcManager(
     private var audioFocusRequest: AudioFocusRequest? = null
     private var lastReportedState: PeerConnection.IceConnectionState? = null
     private var released = false
+    private var userMicEnabled = true
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     fun ensureInitialized(): Boolean {
         if (released) return false
@@ -135,8 +139,28 @@ class WebRtcManager(
         return servers
     }
 
-    fun restartIce() {
-        runCatching { peerConnection?.restartIce() }
+    fun restartIce(onOfferCreated: (SessionDescription) -> Unit = {}) {
+        val pc = peerConnection ?: return
+        runCatching {
+            pc.restartIce()
+            val constraints = MediaConstraints().apply {
+                mandatory.add(MediaConstraints.KeyValuePair("IceRestart", "true"))
+                mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveAudio", "true"))
+                mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveVideo", if (localVideoTrack != null) "true" else "false"))
+            }
+            pc.createOffer(object : SimpleSdpObserver() {
+                override fun onCreateSuccess(sdp: SessionDescription?) {
+                    if (sdp == null) return
+                    runCatching {
+                        pc.setLocalDescription(object : SimpleSdpObserver() {
+                            override fun onSetSuccess() {
+                                mainHandler.post { onOfferCreated(sdp) }
+                            }
+                        }, sdp)
+                    }
+                }
+            }, constraints)
+        }
     }
 
     fun startLocalMedia(isVideo: Boolean, localSink: SurfaceViewRenderer? = null) {
@@ -155,7 +179,14 @@ class WebRtcManager(
                     .build()
                 val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
                     .setAudioAttributes(attrs)
-                    .setOnAudioFocusChangeListener { }
+                    .setOnAudioFocusChangeListener { focus ->
+                        if (focus == AudioManager.AUDIOFOCUS_GAIN && !released) {
+                            runCatching {
+                                audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+                                localAudioTrack?.setEnabled(userMicEnabled)
+                            }
+                        }
+                    }
                     .build()
                 audioFocusRequest = req
                 audioManager.requestAudioFocus(req)
@@ -276,7 +307,7 @@ class WebRtcManager(
                         return
                     }
                     lastReportedState = state
-                    onConnectionStateChange(state)
+                    mainHandler.post { onConnectionStateChange(state) }
                 }
 
                 override fun onConnectionChange(newState: PeerConnection.PeerConnectionState?) {
@@ -289,7 +320,7 @@ class WebRtcManager(
                     }
                     if (mapped == lastReportedState) return
                     lastReportedState = mapped
-                    onConnectionStateChange(mapped)
+                    mainHandler.post { onConnectionStateChange(mapped) }
                 }
 
                 override fun onIceConnectionReceivingChange(receiving: Boolean) = Unit
@@ -297,7 +328,7 @@ class WebRtcManager(
                 override fun onIceGatheringChange(state: PeerConnection.IceGatheringState?) = Unit
 
                 override fun onIceCandidate(candidate: IceCandidate?) {
-                    if (candidate != null) onIceCandidate(candidate)
+                    if (candidate != null) mainHandler.post { onIceCandidate(candidate) }
                 }
 
                 override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>?) = Unit
@@ -313,7 +344,7 @@ class WebRtcManager(
                             track.addSink(sink)
                         }
                     }
-                    onRemoteVideoTrack(track)
+                    mainHandler.post { onRemoteVideoTrack(track) }
                 }
 
                 override fun onRemoveStream(stream: MediaStream?) = Unit
@@ -333,7 +364,7 @@ class WebRtcManager(
                         remoteVideoTrack = track
                         runCatching { track.setEnabled(true) }
                         remoteVideoSink?.let { runCatching { track.addSink(it) } }
-                        onRemoteVideoTrack(track)
+                        mainHandler.post { onRemoteVideoTrack(track) }
                     }
                 }
             })
@@ -447,6 +478,7 @@ class WebRtcManager(
     }
 
     fun setMicEnabled(enabled: Boolean) {
+        userMicEnabled = enabled
         runCatching { localAudioTrack?.setEnabled(enabled) }
     }
 

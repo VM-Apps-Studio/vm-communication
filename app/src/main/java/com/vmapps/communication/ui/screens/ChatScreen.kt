@@ -1,6 +1,24 @@
 package com.vmapps.communication.ui.screens
 
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.core.content.ContextCompat
+import com.vmapps.communication.transfer.VoiceNoteHelper
+import com.vmapps.communication.transfer.VoiceNotePlayer
+import com.vmapps.communication.transfer.VoiceNoteRecorder
+import java.io.File
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -151,6 +169,101 @@ fun ChatScreen(
     var driveUploadName by remember { mutableStateOf("") }
     var driveUploadPercent by remember { mutableIntStateOf(0) }
     var driveUploading by remember { mutableStateOf(false) }
+
+    val voiceRecorder = remember { VoiceNoteRecorder(context) }
+    val voicePlayer = remember { VoiceNotePlayer() }
+    var vnRecording by remember { mutableStateOf(false) }
+    var vnLocked by remember { mutableStateOf(false) }
+    var vnPaused by remember { mutableStateOf(false) }
+    var vnElapsedSec by remember { mutableIntStateOf(0) }
+    var vnPreviewFile by remember { mutableStateOf<File?>(null) }
+    var vnPreviewPlaying by remember { mutableStateOf(false) }
+    var vnCancelHint by remember { mutableStateOf(false) }
+
+    var playingMsgId by remember { mutableStateOf("") }
+    var playingProgress by remember { mutableFloatStateOf(0f) }
+
+    val vnPermMsg = stringResource(R.string.vn_perm_required)
+    val vnTooShortMsg = stringResource(R.string.vn_too_short)
+    val vnMaxMsg = stringResource(R.string.vn_max_reached)
+
+    val micPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (!granted) {
+            Toast.makeText(context, vnPermMsg, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun sendVoiceFile(file: File, durationSec: Int) {
+        if (durationSec < 1) {
+            runCatching { file.delete() }
+            Toast.makeText(context, vnTooShortMsg, Toast.LENGTH_SHORT).show()
+            return
+        }
+        VoiceNoteHelper.encodeFileToMessage(file, durationSec)
+            .onSuccess { formatted ->
+                scope.launch { chatRepo.sendMessage(chatId, currentUid, formatted) }
+            }
+            .onFailure { err ->
+                Toast.makeText(context, err.localizedMessage ?: "Voice note failed", Toast.LENGTH_SHORT).show()
+            }
+        runCatching { file.delete() }
+    }
+
+    fun stopAndDiscardVoice() {
+        voicePlayer.stop()
+        voiceRecorder.cancel()
+        vnPreviewFile?.let { runCatching { it.delete() } }
+        vnPreviewFile = null
+        vnPreviewPlaying = false
+        vnRecording = false
+        vnLocked = false
+        vnPaused = false
+        vnElapsedSec = 0
+        vnCancelHint = false
+    }
+
+    LaunchedEffect(vnRecording, vnPaused) {
+        if (vnRecording && !vnPaused) {
+            while (vnRecording && !vnPaused) {
+                delay(1000L)
+                vnElapsedSec += 1
+                if (vnElapsedSec >= VoiceNoteHelper.MAX_DURATION_SEC) {
+                    val saved = voiceRecorder.stopAndKeepFile()
+                    vnRecording = false
+                    vnPaused = false
+                    vnLocked = true
+                    vnPreviewFile = saved
+                    Toast.makeText(context, vnMaxMsg, Toast.LENGTH_SHORT).show()
+                    break
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(playingMsgId) {
+        if (playingMsgId.isNotBlank()) {
+            while (playingMsgId.isNotBlank() && voicePlayer.activeKey == playingMsgId) {
+                val dur = voicePlayer.durationMs()
+                val pos = voicePlayer.currentPositionMs()
+                if (dur > 0) {
+                    playingProgress = (pos.toFloat() / dur.toFloat()).coerceIn(0f, 1f)
+                }
+                delay(120L)
+            }
+        } else {
+            playingProgress = 0f
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            voiceRecorder.cancel()
+            voicePlayer.stop()
+            vnPreviewFile?.let { runCatching { it.delete() } }
+        }
+    }
 
     val driveSharedMsg = stringResource(R.string.ft_drive_shared)
     val driveAuthCancelledMsg = stringResource(R.string.ft_drive_auth_cancelled)
@@ -476,7 +589,76 @@ fun ChatScreen(
                                             }
                                             Spacer(Modifier.height(4.dp))
                                         }
-                                        val drivePayload = if (!msg.deletedForEveryone) GoogleDriveShareHelper.parseDriveMessage(msg.text) else null
+                                        val voicePayload = if (!msg.deletedForEveryone) VoiceNoteHelper.parseVoiceMessage(msg.text) else null
+                                        val drivePayload = if (!msg.deletedForEveryone && voicePayload == null) GoogleDriveShareHelper.parseDriveMessage(msg.text) else null
+                                        if (voicePayload != null) {
+                                            val isThisPlaying = playingMsgId == msg.id
+                                            Row(
+                                                modifier = Modifier
+                                                    .widthIn(min = 180.dp, max = 250.dp)
+                                                    .padding(vertical = 2.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                FilledIconButton(
+                                                    onClick = {
+                                                        if (isThisPlaying) {
+                                                            voicePlayer.stop()
+                                                            playingMsgId = ""
+                                                            playingProgress = 0f
+                                                        } else {
+                                                            scope.launch {
+                                                                VoiceNoteHelper.decodeToCacheFile(context, msg.id, voicePayload.base64Data)
+                                                                    .onSuccess { audioFile ->
+                                                                        playingMsgId = msg.id
+                                                                        playingProgress = 0f
+                                                                        voicePlayer.play(
+                                                                            key = msg.id,
+                                                                            file = audioFile,
+                                                                            onComplete = {
+                                                                                if (playingMsgId == msg.id) {
+                                                                                    playingMsgId = ""
+                                                                                    playingProgress = 0f
+                                                                                }
+                                                                            },
+                                                                            onError = {
+                                                                                if (playingMsgId == msg.id) {
+                                                                                    playingMsgId = ""
+                                                                                    playingProgress = 0f
+                                                                                }
+                                                                            }
+                                                                        )
+                                                                    }
+                                                            }
+                                                        }
+                                                    },
+                                                    colors = IconButtonDefaults.filledIconButtonColors(
+                                                        containerColor = if (isMine) Color.Black.copy(alpha = 0.22f) else MaterialTheme.colorScheme.primaryContainer,
+                                                        contentColor = if (isMine) bubbleTextColor else MaterialTheme.colorScheme.onPrimaryContainer
+                                                    ),
+                                                    modifier = Modifier.size(38.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (isThisPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                                        contentDescription = stringResource(R.string.vn_label),
+                                                        modifier = Modifier.size(22.dp)
+                                                    )
+                                                }
+                                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                    LinearProgressIndicator(
+                                                        progress = { if (isThisPlaying) playingProgress else 0f },
+                                                        color = bubbleTextColor,
+                                                        trackColor = bubbleTextColor.copy(alpha = 0.25f),
+                                                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape)
+                                                    )
+                                                    Text(
+                                                        text = VoiceNoteHelper.formatDuration(voicePayload.durationSec),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = metaColor
+                                                    )
+                                                }
+                                            }
+                                        } else
                                         if (drivePayload != null) {
                                             Surface(
                                                 color = if (isMine) Color.Black.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -699,53 +881,358 @@ fun ChatScreen(
                 color = MaterialTheme.colorScheme.surface,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    IconButton(
-                        onClick = { showAttachChooser = true },
-                        modifier = Modifier.size(40.dp)
+                if (vnLocked || vnPreviewFile != null) {
+                    // Locked hands-free voice recording / preview bar
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.AttachFile,
-                            contentDescription = stringResource(R.string.ft_attach),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    SoftTextField(
-                        value = input,
-                        onValueChange = { input = it },
-                        placeholder = stringResource(R.string.type_message),
-                        singleLine = false,
-                        maxLines = 4,
-                        modifier = Modifier.weight(1f)
-                    )
-                    FilledIconButton(
-                        onClick = {
-                            val text = input
-                            val editTarget = editingMessage
-                            val replyText = replyingTo?.text
-                            input = ""
-                            replyingTo = null
-                            editingMessage = null
-                            presenceManager.setTyping(chatId, currentUid, false)
-                            scope.launch {
-                                if (editTarget != null) {
-                                    chatRepo.editMessage(chatId, editTarget.id, text)
+                        IconButton(
+                            onClick = { stopAndDiscardVoice() },
+                            modifier = Modifier.size(42.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = stringResource(R.string.cancel),
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = RoundedCornerShape(24.dp),
+                            modifier = Modifier.weight(1f).height(48.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (vnPreviewFile != null) {
+                                    IconButton(
+                                        onClick = {
+                                            val f = vnPreviewFile ?: return@IconButton
+                                            if (vnPreviewPlaying) {
+                                                voicePlayer.stop()
+                                                vnPreviewPlaying = false
+                                            } else {
+                                                vnPreviewPlaying = true
+                                                voicePlayer.play(
+                                                    key = "__preview__",
+                                                    file = f,
+                                                    onComplete = { vnPreviewPlaying = false },
+                                                    onError = { vnPreviewPlaying = false }
+                                                )
+                                            }
+                                        },
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (vnPreviewPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                            contentDescription = stringResource(R.string.vn_preview),
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    Text(
+                                        text = "${stringResource(R.string.vn_preview)} · ${VoiceNoteHelper.formatDuration(vnElapsedSec)}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.weight(1f)
+                                    )
                                 } else {
-                                    chatRepo.sendMessage(chatId, currentUid, text, replyText)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(10.dp)
+                                            .clip(CircleShape)
+                                            .background(if (vnPaused) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.error)
+                                    )
+                                    Text(
+                                        text = if (vnPaused) {
+                                            "${stringResource(R.string.vn_paused)} · ${VoiceNoteHelper.formatDuration(vnElapsedSec)}"
+                                        } else {
+                                            "${VoiceNoteHelper.formatDuration(vnElapsedSec)} / 2:00"
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    IconButton(
+                                        onClick = {
+                                            if (vnPaused) {
+                                                voiceRecorder.resume()
+                                                vnPaused = false
+                                            } else {
+                                                voiceRecorder.pause()
+                                                vnPaused = true
+                                            }
+                                        },
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (vnPaused) Icons.Default.Mic else Icons.Default.Pause,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            val f = voiceRecorder.stopAndKeepFile()
+                                            vnRecording = false
+                                            vnPaused = false
+                                            vnPreviewFile = f
+                                        },
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Stop,
+                                            contentDescription = stringResource(R.string.vn_preview),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
                             }
-                        },
-                        enabled = input.isNotBlank(),
-                        shape = CircleShape,
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = stringResource(R.string.send))
+                        }
+                        FilledIconButton(
+                            onClick = {
+                                voicePlayer.stop()
+                                val file = vnPreviewFile ?: voiceRecorder.stopAndKeepFile()
+                                val dur = vnElapsedSec
+                                vnPreviewFile = null
+                                vnPreviewPlaying = false
+                                vnRecording = false
+                                vnLocked = false
+                                vnPaused = false
+                                vnElapsedSec = 0
+                                if (file != null) sendVoiceFile(file, dur)
+                            },
+                            shape = CircleShape,
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = stringResource(R.string.send))
+                        }
+                    }
+                } else {
+                    // Normal WhatsApp-style pill input bar with Attach INSIDE & dynamic Mic/Send button
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        if (vnRecording) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(end = 16.dp, top = 4.dp),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    shape = RoundedCornerShape(14.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(13.dp))
+                                        Text(
+                                            text = stringResource(R.string.vn_slide_lock),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                shape = RoundedCornerShape(26.dp),
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp, max = 120.dp)
+                            ) {
+                                if (vnRecording) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(48.dp)
+                                            .padding(horizontal = 16.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(10.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.error)
+                                        )
+                                        Text(
+                                            text = VoiceNoteHelper.formatDuration(vnElapsedSec),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Spacer(Modifier.weight(1f))
+                                        Text(
+                                            text = stringResource(R.string.vn_slide_cancel),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (vnCancelHint) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                } else {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 16.dp, end = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .padding(vertical = 12.dp),
+                                            contentAlignment = Alignment.CenterStart
+                                        ) {
+                                            if (input.isEmpty()) {
+                                                Text(
+                                                    text = stringResource(R.string.type_message),
+                                                    style = MaterialTheme.typography.bodyLarge,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            BasicTextField(
+                                                value = input,
+                                                onValueChange = { input = it },
+                                                maxLines = 4,
+                                                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                ),
+                                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { showAttachChooser = true },
+                                            modifier = Modifier.size(40.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.AttachFile,
+                                                contentDescription = stringResource(R.string.ft_attach),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (input.isNotBlank() && !vnRecording) {
+                                FilledIconButton(
+                                    onClick = {
+                                        val text = input
+                                        val editTarget = editingMessage
+                                        val replyText = replyingTo?.text
+                                        input = ""
+                                        replyingTo = null
+                                        editingMessage = null
+                                        presenceManager.setTyping(chatId, currentUid, false)
+                                        scope.launch {
+                                            if (editTarget != null) {
+                                                chatRepo.editMessage(chatId, editTarget.id, text)
+                                            } else {
+                                                chatRepo.sendMessage(chatId, currentUid, text, replyText)
+                                            }
+                                        }
+                                    },
+                                    shape = CircleShape,
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = stringResource(R.string.send))
+                                }
+                            } else {
+                                var totalDragX by remember { mutableFloatStateOf(0f) }
+                                var totalDragY by remember { mutableFloatStateOf(0f) }
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(CircleShape)
+                                        .background(if (vnRecording) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                                        .pointerInput(Unit) {
+                                            detectTapGestures(
+                                                onTap = {
+                                                    if (!vnRecording) {
+                                                        Toast.makeText(context, vnTooShortMsg, Toast.LENGTH_SHORT).show()
+                                                    }
+                                                }
+                                            )
+                                        }
+                                        .pointerInput(Unit) {
+                                            detectDragGesturesAfterLongPress(
+                                                onDragStart = {
+                                                    val granted = ContextCompat.checkSelfPermission(
+                                                        context,
+                                                        Manifest.permission.RECORD_AUDIO
+                                                    ) == PackageManager.PERMISSION_GRANTED
+                                                    if (!granted) {
+                                                        micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                                        return@detectDragGesturesAfterLongPress
+                                                    }
+                                                    totalDragX = 0f
+                                                    totalDragY = 0f
+                                                    vnCancelHint = false
+                                                    vnElapsedSec = 0
+                                                    vnPaused = false
+                                                    voiceRecorder.start()
+                                                        .onSuccess {
+                                                            vnRecording = true
+                                                            vnLocked = false
+                                                        }
+                                                        .onFailure {
+                                                            Toast.makeText(context, "Mic unavailable", Toast.LENGTH_SHORT).show()
+                                                        }
+                                                },
+                                                onDrag = { _, dragAmount ->
+                                                    if (!vnRecording || vnLocked) return@detectDragGesturesAfterLongPress
+                                                    totalDragX += dragAmount.x
+                                                    totalDragY += dragAmount.y
+                                                    vnCancelHint = totalDragX < -90f
+                                                    if (totalDragY < -90f) {
+                                                        vnLocked = true
+                                                        vnCancelHint = false
+                                                    } else if (totalDragX < -150f) {
+                                                        stopAndDiscardVoice()
+                                                    }
+                                                },
+                                                onDragEnd = {
+                                                    if (!vnRecording || vnLocked) return@detectDragGesturesAfterLongPress
+                                                    if (totalDragX < -110f) {
+                                                        stopAndDiscardVoice()
+                                                    } else {
+                                                        val f = voiceRecorder.stopAndKeepFile()
+                                                        val dur = vnElapsedSec
+                                                        vnRecording = false
+                                                        vnElapsedSec = 0
+                                                        vnCancelHint = false
+                                                        if (f != null) sendVoiceFile(f, dur)
+                                                    }
+                                                },
+                                                onDragCancel = {
+                                                    if (!vnLocked) stopAndDiscardVoice()
+                                                }
+                                            )
+                                        }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Mic,
+                                        contentDescription = stringResource(R.string.vn_record),
+                                        tint = if (vnRecording) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

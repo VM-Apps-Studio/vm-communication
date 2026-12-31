@@ -119,7 +119,11 @@ class ChatRepository(private val db: FirebaseFirestore = FirebaseFirestore.getIn
             .await()
         val otherUid = chatId.split("_").firstOrNull { it.isNotBlank() && it != senderId }
         val updates = mutableMapOf<String, Any>(
-            "lastMessage" to clean,
+            "lastMessage" to (
+                com.vmapps.communication.transfer.VoiceNoteHelper.extractSummaryLabel(clean)
+                    ?: com.vmapps.communication.transfer.GoogleDriveShareHelper.parseDriveMessage(clean)?.let { "📎 ${it.fileName}" }
+                    ?: clean
+                ),
             "updatedAt" to msg.createdAt,
             "unreadBy.$senderId" to 0,
             "hiddenBy" to emptyList<String>()
