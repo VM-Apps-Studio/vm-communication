@@ -91,6 +91,7 @@ fun ChatScreen(
     var selectedMessage by remember { mutableStateOf<ChatMessage?>(null) }
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
     val ftSignaling = remember { FileTransferSignalingRepository() }
     val transferProgress by P2pFileTransferService.progressFlow.collectAsState()
     val ftTooLargeMsg = stringResource(R.string.ft_too_large)
@@ -133,7 +134,6 @@ fun ChatScreen(
     val copiedMsg = stringResource(R.string.message_copied)
     val todayLabel = stringResource(R.string.date_today)
     val yesterdayLabel = stringResource(R.string.date_yesterday)
-    val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
 
     val visibleMessages = remember(messages, currentUid) {
