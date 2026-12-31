@@ -3,6 +3,7 @@ package com.vmapps.communication.ui.screens
 import android.Manifest
 import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.os.PowerManager
 import android.view.WindowManager
 import android.content.pm.PackageManager
@@ -29,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -62,6 +64,10 @@ fun AudioCallScreen(
     peerUid: String = ""
 ) {
     val context = LocalContext.current
+    val view = LocalView.current
+    val hostActivity = remember(context, view) {
+        context.findActivity() ?: view.context.findActivity()
+    }
     val scope = rememberCoroutineScope()
     val isCaller = incomingCallId.isBlank()
 
@@ -82,6 +88,7 @@ fun AudioCallScreen(
     var callStarted by rememberSaveable { mutableStateOf(false) }
     var endedHandled by remember { mutableStateOf(false) }
     var disconnectDebounceActive by remember { mutableStateOf(false) }
+    var failedRecoveryActive by remember { mutableStateOf(false) }
 
     val requiredPermissions = remember(isVideo) {
         if (isVideo) {
@@ -118,8 +125,8 @@ fun AudioCallScreen(
     // Smart screen policy:
     // - Video call: ALWAYS keep screen ON (never sleep, never trigger proximity off).
     // - Audio call with Speaker ON: keep screen ON.
-    // - Audio call with Earpiece (Speaker OFF): enable proximity sensor so ear turns screen off safely.
-    val useProximityOff = !isVideo && !speakerOn
+    // - Audio call with Earpiece (Speaker OFF) while CONNECTED: enable proximity sensor safely.
+    val useProximityOff = !isVideo && !speakerOn && callState == CallState.CONNECTED
     DisposableEffect(useProximityOff) {
         val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
         val proxLock = if (useProximityOff && pm?.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK) == true) {
@@ -139,11 +146,18 @@ fun AudioCallScreen(
         }
     }
 
-    DisposableEffect(Unit) {
-        val window = (context as? Activity)?.window
+    DisposableEffect(hostActivity, view) {
+        val window = hostActivity?.window
         window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        view.keepScreenOn = true
         onDispose {
             window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            view.keepScreenOn = false
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
             if (!endedHandled && callId.isNotBlank()) {
                 endedHandled = true
                 HandledCallsStore.markHandled(callId)
@@ -220,6 +234,7 @@ fun AudioCallScreen(
                     PeerConnection.IceConnectionState.CONNECTED,
                     PeerConnection.IceConnectionState.COMPLETED -> {
                         disconnectDebounceActive = false
+                        failedRecoveryActive = false
                         callState = CallState.CONNECTED
                     }
                     PeerConnection.IceConnectionState.DISCONNECTED -> {
@@ -243,9 +258,19 @@ fun AudioCallScreen(
                     PeerConnection.IceConnectionState.FAILED -> {
                         if (!iceRestartAttempted) {
                             iceRestartAttempted = true
+                            failedRecoveryActive = true
                             callState = CallState.RECONNECTING
                             webRtcManager.restartIce()
-                        } else if (!endedHandled) {
+                            scope.launch {
+                                delay(7000L)
+                                if (failedRecoveryActive && callState != CallState.CONNECTED && !endedHandled) {
+                                    endedHandled = true
+                                    callState = CallState.ENDED
+                                    signalingRepo.endCallImmediately(activeId, "ended")
+                                    onEndCall()
+                                }
+                            }
+                        } else if (!failedRecoveryActive && !endedHandled) {
                             endedHandled = true
                             callState = CallState.ENDED
                             signalingRepo.endCallImmediately(activeId, "ended")
@@ -548,4 +573,10 @@ fun AudioCallScreen(
             }
         }
     }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

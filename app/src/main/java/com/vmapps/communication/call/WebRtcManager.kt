@@ -283,7 +283,7 @@ class WebRtcManager(
                     val mapped = when (newState) {
                         PeerConnection.PeerConnectionState.CONNECTED -> PeerConnection.IceConnectionState.CONNECTED
                         PeerConnection.PeerConnectionState.DISCONNECTED -> PeerConnection.IceConnectionState.DISCONNECTED
-                        PeerConnection.PeerConnectionState.FAILED -> PeerConnection.IceConnectionState.FAILED
+                        // Avoid duplicate immediate FAILED emission alongside onIceConnectionChange during restartIce()
                         PeerConnection.PeerConnectionState.CLOSED -> PeerConnection.IceConnectionState.CLOSED
                         else -> return
                     }
