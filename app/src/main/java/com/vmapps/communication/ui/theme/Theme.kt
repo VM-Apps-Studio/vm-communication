@@ -190,7 +190,7 @@ fun buildVmColorScheme(
             surfaceContainerHigh = Color(0xFFE9EDED),
             surfaceContainerHighest = Color(0xFFDFE5E5),
             outline = Color(0xFFBFC8C6),
-            outlineVariant = Color(0xFFDDE3E2),
+            outlineVariant = Color(0xFFCAD4D2),
             error = Color(0xFFBC3535),
             onError = Color.White,
             errorContainer = Color(0xFFFCE8E8),

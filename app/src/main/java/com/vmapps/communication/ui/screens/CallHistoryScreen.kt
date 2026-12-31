@@ -220,7 +220,7 @@ fun CallHistoryScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -228,7 +228,8 @@ fun CallHistoryScreen(
                         text = stringResource(R.string.recent),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onBackground
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.padding(end = 12.dp)
                     )
                     CompactFilterChipRow(
                         items = listOf(
@@ -236,7 +237,8 @@ fun CallHistoryScreen(
                             "missed" to stringResource(R.string.filter_missed)
                         ),
                         selectedKey = filter,
-                        onSelect = { filter = it }
+                        onSelect = { filter = it },
+                        fillWidth = false
                     )
                 }
             }
