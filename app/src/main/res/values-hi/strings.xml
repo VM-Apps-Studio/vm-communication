@@ -266,4 +266,15 @@
     <string name="ft_done_short">सेव</string>
     <string name="ft_failed">ट्रांसफ़र विफल</string>
     <string name="ft_declined">ट्रांसफ़र अस्वीकृत</string>
+    <string name="ft_choose_method">फ़ाइल भेजने का तरीका चुनें</string>
+    <string name="ft_method_drive">Google Drive से भेजें</string>
+    <string name="ft_method_drive_sub">ऑफ़लाइन सुरक्षित · आपकी Drive में सेव होकर लिंक शेयर होगा</string>
+    <string name="ft_method_p2p">सीधे भेजें (P2P)</string>
+    <string name="ft_method_p2p_sub">दोनों ऑनलाइन हों तब लाइव ट्रांसफ़र (0 MB Drive)</string>
+    <string name="ft_drive_uploading">Drive पर अपलोड हो रहा है: %1$s (%2$d%%)</string>
+    <string name="ft_drive_shared">फ़ाइल Google Drive से शेयर हो गई</string>
+    <string name="ft_drive_open">खोलें / डाउनलोड करें</string>
+    <string name="ft_drive_auth_cancelled">Google Drive अनुमति रद्द की गई</string>
+    <string name="ft_drive_auth_failed">Google Drive कनेक्ट नहीं हो सका</string>
+    <string name="ft_drive_file_label">Google Drive फ़ाइल</string>
 </resources>

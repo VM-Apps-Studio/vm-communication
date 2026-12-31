@@ -1,6 +1,20 @@
 package com.vmapps.communication.ui.screens
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
+import androidx.activity.result.IntentSenderRequest
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.WifiTethering
+import com.google.android.gms.auth.api.identity.AuthorizationRequest
+import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.api.Scope
+import com.vmapps.communication.transfer.GoogleDriveShareHelper
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -131,6 +145,117 @@ fun ChatScreen(
             }
         }
     }
+    var showAttachChooser by remember { mutableStateOf(false) }
+    var pendingDriveFile by remember { mutableStateOf<Triple<Uri, String, Long>?>(null) }
+    var pendingDriveMime by remember { mutableStateOf("application/octet-stream") }
+    var driveUploadName by remember { mutableStateOf("") }
+    var driveUploadPercent by remember { mutableIntStateOf(0) }
+    var driveUploading by remember { mutableStateOf(false) }
+
+    val driveSharedMsg = stringResource(R.string.ft_drive_shared)
+    val driveAuthCancelledMsg = stringResource(R.string.ft_drive_auth_cancelled)
+    val driveAuthFailedMsg = stringResource(R.string.ft_drive_auth_failed)
+
+    fun startDriveUpload(accessToken: String, uri: Uri, name: String, sizeBytes: Long, mime: String) {
+        driveUploading = true
+        driveUploadName = name
+        driveUploadPercent = 0
+        scope.launch {
+            GoogleDriveShareHelper.uploadAndShare(
+                context = context,
+                accessToken = accessToken,
+                fileUri = uri,
+                fileName = name,
+                mimeType = mime,
+                sizeBytes = sizeBytes,
+                onProgress = { pct -> driveUploadPercent = pct }
+            ).onSuccess { res ->
+                val formatted = GoogleDriveShareHelper.formatDriveMessage(res.fileName, res.sizeBytes, res.shareUrl)
+                chatRepo.sendMessage(chatId, currentUid, formatted)
+                Toast.makeText(context, driveSharedMsg, Toast.LENGTH_SHORT).show()
+            }.onFailure { err ->
+                Toast.makeText(context, err.localizedMessage ?: "Drive upload failed", Toast.LENGTH_LONG).show()
+            }
+            driveUploading = false
+            pendingDriveFile = null
+        }
+    }
+
+    val driveAuthLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        val pending = pendingDriveFile ?: return@rememberLauncherForActivityResult
+        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+            runCatching {
+                val authResult = Identity.getAuthorizationClient(context)
+                    .getAuthorizationResultFromIntent(result.data)
+                val token = authResult.accessToken
+                if (!token.isNullOrBlank()) {
+                    startDriveUpload(token, pending.first, pending.second, pending.third, pendingDriveMime)
+                } else {
+                    pendingDriveFile = null
+                    Toast.makeText(context, driveAuthFailedMsg, Toast.LENGTH_SHORT).show()
+                }
+            }.onFailure {
+                pendingDriveFile = null
+                Toast.makeText(context, driveAuthFailedMsg, Toast.LENGTH_SHORT).show()
+            }
+        } else {
+            pendingDriveFile = null
+            Toast.makeText(context, driveAuthCancelledMsg, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val driveFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        var pickedName = "file_${System.currentTimeMillis()}"
+        var pickedSize = 0L
+        context.contentResolver.query(uri, null, null, null, null)?.use { c ->
+            if (c.moveToFirst()) {
+                val nameIdx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                val sizeIdx = c.getColumnIndex(OpenableColumns.SIZE)
+                if (nameIdx >= 0) pickedName = c.getString(nameIdx) ?: pickedName
+                if (sizeIdx >= 0) pickedSize = c.getLong(sizeIdx)
+            }
+        }
+        val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+        pendingDriveFile = Triple(uri, pickedName, pickedSize)
+        pendingDriveMime = mime
+
+        val authRequest = AuthorizationRequest.builder()
+            .setRequestedScopes(listOf(Scope(GoogleDriveShareHelper.DRIVE_FILE_SCOPE)))
+            .build()
+        val hostActivity = context.findHostActivity()
+        val authClient = if (hostActivity != null) {
+            Identity.getAuthorizationClient(hostActivity)
+        } else {
+            Identity.getAuthorizationClient(context)
+        }
+        authClient.authorize(authRequest)
+            .addOnSuccessListener { res ->
+                if (res.hasResolution() && res.pendingIntent != null) {
+                    runCatching {
+                        driveAuthLauncher.launch(IntentSenderRequest.Builder(res.pendingIntent!!.intentSender).build())
+                    }.onFailure {
+                        pendingDriveFile = null
+                        Toast.makeText(context, driveAuthFailedMsg, Toast.LENGTH_SHORT).show()
+                    }
+                } else {
+                    val token = res.accessToken
+                    if (!token.isNullOrBlank()) {
+                        startDriveUpload(token, uri, pickedName, pickedSize, mime)
+                    } else {
+                        pendingDriveFile = null
+                        Toast.makeText(context, driveAuthFailedMsg, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            .addOnFailureListener {
+                pendingDriveFile = null
+                Toast.makeText(context, driveAuthFailedMsg, Toast.LENGTH_LONG).show()
+            }
+    }
+
     val copiedMsg = stringResource(R.string.message_copied)
     val todayLabel = stringResource(R.string.date_today)
     val yesterdayLabel = stringResource(R.string.date_yesterday)
@@ -351,12 +476,68 @@ fun ChatScreen(
                                             }
                                             Spacer(Modifier.height(4.dp))
                                         }
-                                        Text(
-                                            text = if (msg.deletedForEveryone) stringResource(R.string.message_deleted) else msg.text,
-                                            color = bubbleTextColor,
-                                            fontStyle = if (msg.deletedForEveryone) FontStyle.Italic else FontStyle.Normal,
-                                            style = MaterialTheme.typography.bodyMedium
-                                        )
+                                        val drivePayload = if (!msg.deletedForEveryone) GoogleDriveShareHelper.parseDriveMessage(msg.text) else null
+                                        if (drivePayload != null) {
+                                            Surface(
+                                                color = if (isMine) Color.Black.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .combinedClickable(
+                                                        onClick = {
+                                                            runCatching {
+                                                                val viewIntent = Intent(Intent.ACTION_VIEW, Uri.parse(drivePayload.url))
+                                                                context.startActivity(viewIntent)
+                                                            }
+                                                        },
+                                                        onLongClick = { selectedMessage = msg }
+                                                    )
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(10.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Description,
+                                                        contentDescription = null,
+                                                        tint = bubbleTextColor,
+                                                        modifier = Modifier.size(28.dp)
+                                                    )
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = drivePayload.fileName,
+                                                            style = MaterialTheme.typography.bodyMedium,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = bubbleTextColor,
+                                                            maxLines = 2,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        Text(
+                                                            text = listOf(stringResource(R.string.ft_drive_file_label), drivePayload.sizeLabel)
+                                                                .filter { it.isNotBlank() }
+                                                                .joinToString(" · "),
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = metaColor
+                                                        )
+                                                        Spacer(Modifier.height(2.dp))
+                                                        Text(
+                                                            text = stringResource(R.string.ft_drive_open),
+                                                            style = MaterialTheme.typography.labelMedium,
+                                                            fontWeight = FontWeight.Medium,
+                                                            color = if (isMine) Color(0xFFBAE6FD) else MaterialTheme.colorScheme.primary
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        } else {
+                                            Text(
+                                                text = if (msg.deletedForEveryone) stringResource(R.string.message_deleted) else msg.text,
+                                                color = bubbleTextColor,
+                                                fontStyle = if (msg.deletedForEveryone) FontStyle.Italic else FontStyle.Normal,
+                                                style = MaterialTheme.typography.bodyMedium
+                                            )
+                                        }
                                         if (msg.reactions.isNotEmpty()) {
                                             Text(
                                                 text = msg.reactions.values.joinToString(" "),
@@ -443,6 +624,27 @@ fun ChatScreen(
                 }
             }
 
+            if (driveUploading) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                        Text(
+                            text = stringResource(R.string.ft_drive_uploading, driveUploadName, driveUploadPercent),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        LinearProgressIndicator(
+                            progress = { driveUploadPercent / 100f },
+                            modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape)
+                        )
+                    }
+                }
+            }
+
             transferProgress?.let { prog ->
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -505,7 +707,7 @@ fun ChatScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     IconButton(
-                        onClick = { filePicker.launch(arrayOf("*/*")) },
+                        onClick = { showAttachChooser = true },
                         modifier = Modifier.size(40.dp)
                     ) {
                         Icon(
@@ -548,6 +750,96 @@ fun ChatScreen(
                 }
             }
         }
+    }
+
+    if (showAttachChooser) {
+        AlertDialog(
+            onDismissRequest = { showAttachChooser = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text(stringResource(R.string.ft_choose_method), style = MaterialTheme.typography.titleMedium) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Surface(
+                        onClick = {
+                            showAttachChooser = false
+                            driveFilePicker.launch(arrayOf("*/*"))
+                        },
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CloudUpload,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(26.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.ft_method_drive),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                Text(
+                                    text = stringResource(R.string.ft_method_drive_sub),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
+                                )
+                            }
+                        }
+                    }
+                    Surface(
+                        onClick = {
+                            showAttachChooser = false
+                            filePicker.launch(arrayOf("*/*"))
+                        },
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.WifiTethering,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(26.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.ft_method_p2p),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = stringResource(R.string.ft_method_p2p_sub),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAttachChooser = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
     }
 
     if (selectedMessage != null) {
@@ -620,4 +912,10 @@ private fun formatDayLabel(millis: Long, today: String, yesterday: String): Stri
             now.get(Calendar.DAY_OF_YEAR) - then.get(Calendar.DAY_OF_YEAR) == 1 -> yesterday
         else -> SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(millis))
     }
+}
+
+private tailrec fun Context.findHostActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findHostActivity()
+    else -> null
 }

@@ -13,8 +13,8 @@ android {
         applicationId = "com.vmapps.communication"
         minSdk = 24
         targetSdk = 35
-        versionCode = 60
-        versionName = "1.2.53"
+        versionCode = 61
+        versionName = "1.2.54"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -83,4 +83,5 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
     implementation("com.google.zxing:core:3.5.3")
     implementation("io.getstream:stream-webrtc-android:1.3.8")
+    implementation("com.google.android.gms:play-services-auth:21.3.0")
 }
