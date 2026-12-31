@@ -3,7 +3,9 @@ package com.vmapps.communication.call
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.media.MediaRecorder
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -92,8 +94,19 @@ class WebRtcManager(
                 .createInitializationOptions()
             PeerConnectionFactory.initialize(initOptions)
 
+            val voiceAttrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build()
             val audioDeviceModule = JavaAudioDeviceModule
                 .builder(context.applicationContext)
+                .setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
+                .setAudioAttributes(voiceAttrs)
+                .setUseHardwareAcousticEchoCanceler(true)
+                .setUseHardwareNoiseSuppressor(true)
+                .setUseStereoInput(false)
+                .setUseStereoOutput(false)
+                .setUseLowLatency(true)
                 .createAudioDeviceModule()
 
             val encoderFactory = DefaultVideoEncoderFactory(egl.eglBaseContext, true, false)
@@ -151,12 +164,13 @@ class WebRtcManager(
             pc.createOffer(object : SimpleSdpObserver() {
                 override fun onCreateSuccess(sdp: SessionDescription?) {
                     if (sdp == null) return
+                    val tuned = SessionDescription(sdp.type, tuneOpusSdp(sdp.description))
                     runCatching {
                         pc.setLocalDescription(object : SimpleSdpObserver() {
                             override fun onSetSuccess() {
-                                mainHandler.post { onOfferCreated(sdp) }
+                                mainHandler.post { onOfferCreated(tuned) }
                             }
-                        }, sdp)
+                        }, tuned)
                     }
                 }
             }, constraints)
@@ -170,8 +184,7 @@ class WebRtcManager(
 
         runCatching {
             audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
-            @Suppress("DEPRECATION")
-            audioManager.isSpeakerphoneOn = isVideo
+            applyAudioRoute(isVideo)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val attrs = AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
@@ -199,9 +212,17 @@ class WebRtcManager(
         if (localAudioTrack == null) {
             runCatching {
                 val audioConstraints = MediaConstraints().apply {
+                    // Near-field voice tuning: engage strong AEC + NS + Highpass, disable aggressive legacy AGC
+                    // so distant 5-10m room voices and background hum are NOT amplified into the call.
                     mandatory.add(MediaConstraints.KeyValuePair("googEchoCancellation", "true"))
-                    mandatory.add(MediaConstraints.KeyValuePair("googAutoGainControl", "true"))
+                    mandatory.add(MediaConstraints.KeyValuePair("googEchoCancellation2", "true"))
+                    mandatory.add(MediaConstraints.KeyValuePair("googDAEchoCancellation", "true"))
+                    mandatory.add(MediaConstraints.KeyValuePair("googAutoGainControl", "false"))
+                    mandatory.add(MediaConstraints.KeyValuePair("googAutoGainControl2", "false"))
                     mandatory.add(MediaConstraints.KeyValuePair("googNoiseSuppression", "true"))
+                    mandatory.add(MediaConstraints.KeyValuePair("googNoiseSuppression2", "true"))
+                    mandatory.add(MediaConstraints.KeyValuePair("googHighpassFilter", "true"))
+                    mandatory.add(MediaConstraints.KeyValuePair("googTypingNoiseDetection", "true"))
                 }
                 audioSource = factory.createAudioSource(audioConstraints)
                 localAudioTrack = factory.createAudioTrack("vm_audio_track", audioSource).apply {
@@ -374,7 +395,7 @@ class WebRtcManager(
                 runCatching {
                     val params = sender?.parameters
                     if (params != null && params.encodings.isNotEmpty()) {
-                        params.encodings[0].maxBitrateBps = 64_000
+                        params.encodings[0].maxBitrateBps = 36_000
                         sender.parameters = params
                     }
                 }
@@ -406,12 +427,13 @@ class WebRtcManager(
             pc.createOffer(object : SimpleSdpObserver() {
                 override fun onCreateSuccess(sdp: SessionDescription?) {
                     if (sdp == null) return
+                    val tuned = SessionDescription(sdp.type, tuneOpusSdp(sdp.description))
                     runCatching {
                         pc.setLocalDescription(object : SimpleSdpObserver() {
                             override fun onSetSuccess() {
-                                onSdpCreated(sdp)
+                                onSdpCreated(tuned)
                             }
-                        }, sdp)
+                        }, tuned)
                     }
                 }
             }, constraints)
@@ -428,12 +450,13 @@ class WebRtcManager(
             pc.createAnswer(object : SimpleSdpObserver() {
                 override fun onCreateSuccess(sdp: SessionDescription?) {
                     if (sdp == null) return
+                    val tuned = SessionDescription(sdp.type, tuneOpusSdp(sdp.description))
                     runCatching {
                         pc.setLocalDescription(object : SimpleSdpObserver() {
                             override fun onSetSuccess() {
-                                onSdpCreated(sdp)
+                                onSdpCreated(tuned)
                             }
-                        }, sdp)
+                        }, tuned)
                     }
                 }
             }, constraints)
@@ -491,10 +514,64 @@ class WebRtcManager(
     }
 
     fun setSpeakerphoneOn(enabled: Boolean) {
+        applyAudioRoute(enabled)
+    }
+
+    private fun applyAudioRoute(speakerOn: Boolean) {
         runCatching {
-            @Suppress("DEPRECATION")
-            audioManager.isSpeakerphoneOn = enabled
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val targetType = if (speakerOn) {
+                    AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+                } else {
+                    AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
+                }
+                val device = audioManager.availableCommunicationDevices.firstOrNull { it.type == targetType }
+                if (device != null) {
+                    audioManager.setCommunicationDevice(device)
+                } else {
+                    @Suppress("DEPRECATION")
+                    audioManager.isSpeakerphoneOn = speakerOn
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                audioManager.isSpeakerphoneOn = speakerOn
+            }
         }
+    }
+
+    private fun tuneOpusSdp(sdp: String): String {
+        val lines = sdp.split("\r\n").toMutableList()
+        var opusPayload: String? = null
+        val rtpmapRegex = Regex("^a=rtpmap:(\\d+)\\s+opus/48000", RegexOption.IGNORE_CASE)
+        for (line in lines) {
+            val m = rtpmapRegex.find(line)
+            if (m != null) {
+                opusPayload = m.groupValues[1]
+                break
+            }
+        }
+        if (opusPayload == null) return sdp
+        val fmtpPrefix = "a=fmtp:$opusPayload "
+        val params = "useinbandfec=1;usedtx=1;stereo=0;sprop-stereo=0;maxaveragebitrate=32000;maxplaybackrate=16000"
+        val idx = lines.indexOfFirst { it.startsWith(fmtpPrefix) }
+        if (idx >= 0) {
+            var existing = lines[idx]
+            for (kv in params.split(";")) {
+                val key = kv.substringBefore("=")
+                if (!existing.contains("$key=")) {
+                    existing += ";$kv"
+                } else {
+                    existing = existing.replace(Regex("$key=[^;\\s]+"), kv)
+                }
+            }
+            lines[idx] = existing
+        } else {
+            val rtpIdx = lines.indexOfFirst { it.startsWith("a=rtpmap:$opusPayload ") }
+            if (rtpIdx >= 0) {
+                lines.add(rtpIdx + 1, "$fmtpPrefix$params")
+            }
+        }
+        return lines.joinToString("\r\n")
     }
 
     fun release() {
@@ -536,8 +613,12 @@ class WebRtcManager(
                 @Suppress("DEPRECATION")
                 audioManager.abandonAudioFocus(null)
             }
-            @Suppress("DEPRECATION")
-            audioManager.isSpeakerphoneOn = false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                audioManager.clearCommunicationDevice()
+            } else {
+                @Suppress("DEPRECATION")
+                audioManager.isSpeakerphoneOn = false
+            }
         }
     }
 
