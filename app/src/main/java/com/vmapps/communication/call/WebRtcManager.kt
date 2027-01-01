@@ -2,8 +2,8 @@ package com.vmapps.communication.call
 
 import android.content.Context
 import android.media.AudioAttributes
-import android.media.AudioFocusRequest
 import android.media.AudioDeviceInfo
+import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaRecorder
 import android.os.Build
@@ -41,9 +41,9 @@ data class TurnServerConfig(
 
 /**
  * Crash-safe lazy WebRTC manager for 1-to-1 audio & video calls.
- * - Buffers remote ICE candidates until remote SDP is applied (prevents stuck "Connecting…").
- * - Waits for setLocalDescription() success before emitting offer/answer SDP.
- * - Retains remote/local VideoTracks so late-bound SurfaceViewRenderers always receive frames.
+ * - Buffers remote ICE candidates until remote SDP is applied.
+ * - Tracks userMicEnabled, userSpeakerOn, and isFrontCamera so routes survive focus/OEM resets.
+ * - Uses verified setCommunicationDevice() return values with safe fallback to isSpeakerphoneOn.
  */
 class WebRtcManager(
     private val context: Context,
@@ -80,6 +80,8 @@ class WebRtcManager(
     private var lastReportedState: PeerConnection.IceConnectionState? = null
     private var released = false
     private var userMicEnabled = true
+    private var userSpeakerOn = false
+    private var isFrontCamera = true
     private val mainHandler = Handler(Looper.getMainLooper())
 
     fun ensureInitialized(): Boolean {
@@ -182,31 +184,11 @@ class WebRtcManager(
         val factory = peerConnectionFactory ?: return
         val egl = eglBase ?: return
 
+        userSpeakerOn = isVideo
+        requestVoiceAudioFocus()
         runCatching {
             audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
-            applyAudioRoute(isVideo)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val attrs = AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build()
-                val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
-                    .setAudioAttributes(attrs)
-                    .setOnAudioFocusChangeListener { focus ->
-                        if (focus == AudioManager.AUDIOFOCUS_GAIN && !released) {
-                            runCatching {
-                                audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
-                                localAudioTrack?.setEnabled(userMicEnabled)
-                            }
-                        }
-                    }
-                    .build()
-                audioFocusRequest = req
-                audioManager.requestAudioFocus(req)
-            } else {
-                @Suppress("DEPRECATION")
-                audioManager.requestAudioFocus(null, AudioManager.STREAM_VOICE_CALL, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-            }
+            applyAudioRoute(userSpeakerOn)
         }
 
         if (localAudioTrack == null) {
@@ -226,7 +208,7 @@ class WebRtcManager(
                 }
                 audioSource = factory.createAudioSource(audioConstraints)
                 localAudioTrack = factory.createAudioTrack("vm_audio_track", audioSource).apply {
-                    setEnabled(true)
+                    setEnabled(userMicEnabled)
                 }
             }
         }
@@ -258,6 +240,34 @@ class WebRtcManager(
         }
     }
 
+    private fun requestVoiceAudioFocus() {
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val attrs = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+                val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+                    .setAudioAttributes(attrs)
+                    .setOnAudioFocusChangeListener { focus ->
+                        if (focus == AudioManager.AUDIOFOCUS_GAIN && !released) {
+                            runCatching {
+                                audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+                                localAudioTrack?.setEnabled(userMicEnabled)
+                                applyAudioRoute(userSpeakerOn)
+                            }
+                        }
+                    }
+                    .build()
+                audioFocusRequest = req
+                audioManager.requestAudioFocus(req)
+            } else {
+                @Suppress("DEPRECATION")
+                audioManager.requestAudioFocus(null, AudioManager.STREAM_VOICE_CALL, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+            }
+        }
+    }
+
     fun attachLocalSink(sink: SurfaceViewRenderer) {
         val old = localVideoSink
         if (old != null && old !== sink) {
@@ -265,6 +275,7 @@ class WebRtcManager(
         }
         localVideoSink = sink
         runCatching {
+            sink.setMirror(isFrontCamera)
             localVideoTrack?.removeSink(sink)
             localVideoTrack?.addSink(sink)
         }
@@ -297,6 +308,7 @@ class WebRtcManager(
         val frontName = enumerator.deviceNames.firstOrNull { enumerator.isFrontFacing(it) }
         val backName = enumerator.deviceNames.firstOrNull { enumerator.isBackFacing(it) }
         val chosen = frontName ?: backName ?: return null
+        isFrontCamera = (chosen == frontName)
         enumerator.createCapturer(chosen, null)
     }.getOrNull()
 
@@ -323,19 +335,29 @@ class WebRtcManager(
 
                 override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) {
                     if (state == null || state == lastReportedState) return
-                    // Avoid redundant flicker if already connected and only checking alternates
                     if (lastReportedState == PeerConnection.IceConnectionState.CONNECTED && state == PeerConnection.IceConnectionState.CHECKING) {
                         return
                     }
                     lastReportedState = state
-                    mainHandler.post { onConnectionStateChange(state) }
+                    if (state == PeerConnection.IceConnectionState.CONNECTED || state == PeerConnection.IceConnectionState.COMPLETED) {
+                        mainHandler.post {
+                            if (!released) {
+                                runCatching {
+                                    audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+                                    applyAudioRoute(userSpeakerOn)
+                                }
+                            }
+                            onConnectionStateChange(state)
+                        }
+                    } else {
+                        mainHandler.post { onConnectionStateChange(state) }
+                    }
                 }
 
                 override fun onConnectionChange(newState: PeerConnection.PeerConnectionState?) {
                     val mapped = when (newState) {
                         PeerConnection.PeerConnectionState.CONNECTED -> PeerConnection.IceConnectionState.CONNECTED
                         PeerConnection.PeerConnectionState.DISCONNECTED -> PeerConnection.IceConnectionState.DISCONNECTED
-                        // Avoid duplicate immediate FAILED emission alongside onIceConnectionChange during restartIce()
                         PeerConnection.PeerConnectionState.CLOSED -> PeerConnection.IceConnectionState.CLOSED
                         else -> return
                     }
@@ -345,7 +367,6 @@ class WebRtcManager(
                 }
 
                 override fun onIceConnectionReceivingChange(receiving: Boolean) = Unit
-
                 override fun onIceGatheringChange(state: PeerConnection.IceGatheringState?) = Unit
 
                 override fun onIceCandidate(candidate: IceCandidate?) {
@@ -369,9 +390,7 @@ class WebRtcManager(
                 }
 
                 override fun onRemoveStream(stream: MediaStream?) = Unit
-
                 override fun onDataChannel(channel: DataChannel?) = Unit
-
                 override fun onRenegotiationNeeded() = Unit
 
                 override fun onAddTrack(receiver: RtpReceiver?, streams: Array<out MediaStream>?) {
@@ -509,16 +528,35 @@ class WebRtcManager(
         runCatching { localVideoTrack?.setEnabled(enabled) }
     }
 
-    fun switchCamera() {
-        runCatching { videoCapturer?.switchCamera(null) }
+    fun switchCamera(onSwitched: (Boolean) -> Unit = {}) {
+        val capturer = videoCapturer ?: return
+        runCatching {
+            capturer.switchCamera(object : CameraVideoCapturer.CameraSwitchHandler {
+                override fun onCameraSwitchDone(isFront: Boolean) {
+                    isFrontCamera = isFront
+                    mainHandler.post {
+                        runCatching { localVideoSink?.setMirror(isFront) }
+                        onSwitched(isFront)
+                    }
+                }
+
+                override fun onCameraSwitchError(errorDescription: String?) {
+                    AppLog.e("WebRTC", "Camera switch failed: $errorDescription")
+                }
+            })
+        }
     }
 
     fun setSpeakerphoneOn(enabled: Boolean) {
+        userSpeakerOn = enabled
         applyAudioRoute(enabled)
     }
 
     private fun applyAudioRoute(speakerOn: Boolean) {
         runCatching {
+            if (audioManager.mode != AudioManager.MODE_IN_COMMUNICATION) {
+                audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val targetType = if (speakerOn) {
                     AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
@@ -526,9 +564,14 @@ class WebRtcManager(
                     AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
                 }
                 val device = audioManager.availableCommunicationDevices.firstOrNull { it.type == targetType }
+                var routed = false
                 if (device != null) {
-                    audioManager.setCommunicationDevice(device)
-                } else {
+                    routed = audioManager.setCommunicationDevice(device)
+                }
+                if (!routed) {
+                    if (!speakerOn) {
+                        runCatching { audioManager.clearCommunicationDevice() }
+                    }
                     @Suppress("DEPRECATION")
                     audioManager.isSpeakerphoneOn = speakerOn
                 }

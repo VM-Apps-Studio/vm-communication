@@ -22,6 +22,7 @@ import androidx.core.content.ContextCompat
 import com.vmapps.communication.call.HandledCallsStore
 import com.vmapps.communication.data.PreferencesManager
 import com.vmapps.communication.service.CallActionReceiver
+import com.google.firebase.auth.FirebaseAuth
 import com.vmapps.communication.service.IncomingCallListenerService
 import com.vmapps.communication.ui.navigation.AppNavHost
 import com.vmapps.communication.ui.theme.VMCommunicationTheme
@@ -126,11 +127,15 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         IncomingCallListenerService.isAppInForeground = true
         IncomingCallListenerService.stopRingtoneOnly()
+        IncomingCallListenerService.stop(this)
         AppUpdater.resumePendingInstallIfAllowed(this)
     }
 
     override fun onPause() {
         IncomingCallListenerService.isAppInForeground = false
+        if (!isChangingConfigurations && FirebaseAuth.getInstance().currentUser != null) {
+            IncomingCallListenerService.start(this)
+        }
         super.onPause()
     }
 }

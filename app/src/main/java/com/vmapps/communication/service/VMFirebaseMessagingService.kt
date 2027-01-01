@@ -34,12 +34,14 @@ class VMFirebaseMessagingService : FirebaseMessagingService() {
         super.onMessageReceived(message)
         HandledCallsStore.init(this)
         val data = message.data
-        if (data["type"] == "incoming_call") {
+        val msgType = data["type"].orEmpty()
+        if (msgType == "incoming_call" || msgType == "call") {
             val callId = data["callId"].orEmpty()
             val chatId = data["chatId"].orEmpty()
             val callerName = data["callerName"].orEmpty().ifBlank { getString(R.string.app_name) }
             val isVideo = data["isVideo"]?.toBoolean() ?: false
             if (callId.isNotBlank() && !HandledCallsStore.isHandled(callId)) {
+                com.vmapps.communication.call.CallSignalingRepository().markRinging(callId)
                 showIncomingCallNotification(this, callId, chatId, callerName, isVideo)
             }
             return
@@ -205,6 +207,7 @@ class VMFirebaseMessagingService : FirebaseMessagingService() {
                 .addAction(0, context.getString(R.string.answer_call), answerPi)
                 .build()
 
+            notification.flags = notification.flags or Notification.FLAG_INSISTENT
             runCatching {
                 NotificationManagerCompat.from(context).notify(CALL_NOTIF_ID, notification)
             }
@@ -226,11 +229,15 @@ class VMFirebaseMessagingService : FirebaseMessagingService() {
 
         private fun saveTokenForCurrentUser(token: String) {
             val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
+            val db = FirebaseFirestore.getInstance()
             runCatching {
-                FirebaseFirestore.getInstance()
-                    .collection("users").document(uid)
+                db.collection("users").document(uid)
                     .collection("deviceTokens").document(token)
                     .set(mapOf("updatedAt" to System.currentTimeMillis()))
+            }
+            runCatching {
+                db.collection("users").document(uid)
+                    .update("fcmToken", token, "fcmUpdatedAt", System.currentTimeMillis())
             }
         }
     }

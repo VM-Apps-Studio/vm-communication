@@ -137,27 +137,30 @@ async function sendFcmV1(
   title: string,
   body: string,
   data: Record<string, string>,
-  highPriority: boolean
+  highPriority: boolean,
+  dataOnly: boolean = false
 ): Promise<Response> {
   const sa = JSON.parse(env.FCM_SERVICE_ACCOUNT_JSON) as ServiceAccount;
   const accessToken = await getFcmAccessToken(sa);
   const fcmUrl = `https://fcm.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/messages:send`;
+  const message: Record<string, unknown> = {
+    token: targetToken,
+    data,
+    android: {
+      priority: highPriority ? "HIGH" : "NORMAL",
+      ...(dataOnly ? { ttl: "35s" } : {}),
+    },
+  };
+  if (!dataOnly) {
+    message.notification = { title, body };
+  }
   return fetch(fcmUrl, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${accessToken}`,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({
-      message: {
-        token: targetToken,
-        notification: { title, body },
-        data,
-        android: {
-          priority: highPriority ? "HIGH" : "NORMAL",
-        },
-      },
-    }),
+    body: JSON.stringify({ message }),
   });
 }
 
@@ -226,12 +229,14 @@ export default {
         body.callerName || "Incoming Call",
         body.isVideo ? "Incoming video call" : "Incoming audio call",
         {
-          type: "call",
+          type: "incoming_call",
           callId: body.callId,
           chatId: body.chatId,
+          callerName: body.callerName || "Incoming Call",
           isVideo: String(Boolean(body.isVideo)),
           callerUid: uid,
         },
+        true,
         true
       );
       return Response.json({ ok: res.ok, status: res.status }, { status: res.ok ? 200 : 502, headers: corsHeaders });

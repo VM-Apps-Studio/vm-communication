@@ -4,12 +4,13 @@ import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.pm.PackageManager
 import android.os.PowerManager
 import android.view.WindowManager
-import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,6 +20,7 @@ import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PhoneInTalk
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material.icons.filled.VolumeUp
@@ -29,11 +31,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -75,6 +79,7 @@ fun AudioCallScreen(
     var muted by remember { mutableStateOf(false) }
     var speakerOn by remember { mutableStateOf(isVideo) }
     var videoEnabled by remember { mutableStateOf(isVideo) }
+    var isFrontCamera by remember { mutableStateOf(true) }
     var callId by rememberSaveable { mutableStateOf(incomingCallId) }
     var callState by remember { mutableStateOf(if (isCaller) CallState.CALLING else CallState.CONNECTING) }
     var elapsedSec by remember { mutableIntStateOf(0) }
@@ -123,10 +128,6 @@ fun AudioCallScreen(
     val webRtcManager = remember { WebRtcManager(context) }
     val tonePlayer = remember { CallTonePlayer(context) }
 
-    // Smart screen policy:
-    // - Video call: ALWAYS keep screen ON (never sleep, never trigger proximity off).
-    // - Audio call with Speaker ON: keep screen ON.
-    // - Audio call with Earpiece (Speaker OFF) while CONNECTED: enable proximity sensor safely.
     val useProximityOff = !isVideo && !speakerOn && callState == CallState.CONNECTED
     DisposableEffect(useProximityOff) {
         val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
@@ -174,7 +175,6 @@ fun AudioCallScreen(
     }
 
     LaunchedEffect(callState, isCaller) {
-        // Play outgoing ringback ONLY after receiver's phone confirms it is actually ringing
         if (isCaller && callState == CallState.RINGING) {
             tonePlayer.startOutgoingRingback(this)
         } else {
@@ -194,6 +194,7 @@ fun AudioCallScreen(
             mediaReady = true
             webRtcManager.updateTurnConfig(signalingRepo.fetchTurnConfig())
             webRtcManager.startLocalMedia(isVideo = isVideo)
+            webRtcManager.setSpeakerphoneOn(speakerOn)
         }
 
         val activeId = if (isCaller && !callStarted && callId.isBlank() && callerUid.isNotBlank()) {
@@ -244,10 +245,10 @@ fun AudioCallScreen(
                         failedRecoveryActive = false
                         iceRestartAttempted = false
                         callState = CallState.CONNECTED
+                        webRtcManager.setSpeakerphoneOn(speakerOn)
                         tonePlayer.stopAll()
                     }
                     PeerConnection.IceConnectionState.DISCONNECTED -> {
-                        // Wait 2.5s before showing Reconnecting to avoid brief jitter flicker
                         if (callState == CallState.CONNECTED && !disconnectDebounceActive) {
                             disconnectDebounceActive = true
                             scope.launch {
@@ -409,10 +410,11 @@ fun AudioCallScreen(
     }
 
     val eglContext = webRtcManager.eglBase?.eglBaseContext
+    val isDarkVideoBackdrop = isVideo && hasRemoteVideo
 
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = if (isVideo && hasRemoteVideo) Color.Black else MaterialTheme.colorScheme.background
+        color = if (isDarkVideoBackdrop) Color.Black else MaterialTheme.colorScheme.background
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             if (isVideo && mediaReady && eglContext != null) {
@@ -482,7 +484,7 @@ fun AudioCallScreen(
                         .statusBarsPadding()
                         .padding(16.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color.Black.copy(alpha = 0.45f))
+                        .background(Color.Black.copy(alpha = 0.50f))
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 )
             }
@@ -493,13 +495,16 @@ fun AudioCallScreen(
                         SurfaceViewRenderer(ctx).apply {
                             runCatching {
                                 init(eglContext, null)
-                                setMirror(true)
+                                setMirror(isFrontCamera)
                                 setZOrderMediaOverlay(true)
                                 setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
                                 setEnableHardwareScaler(true)
                                 webRtcManager.attachLocalSink(this)
                             }
                         }
+                    },
+                    update = { renderer ->
+                        runCatching { renderer.setMirror(isFrontCamera) }
                     },
                     onRelease = { renderer ->
                         webRtcManager.detachLocalSink(renderer)
@@ -514,87 +519,140 @@ fun AudioCallScreen(
                 )
             }
 
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            // Modern control dock with unmistakable ACTIVE / INACTIVE states and concise labels
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = if (isDarkVideoBackdrop) Color.Black.copy(alpha = 0.58f) else MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(bottom = 36.dp)
+                    .padding(horizontal = 16.dp, vertical = 24.dp)
             ) {
-                FilledTonalIconButton(
-                    onClick = {
-                        muted = !muted
-                        webRtcManager.setMicEnabled(!muted)
-                    },
-                    modifier = Modifier.size(54.dp)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.Top,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
                 ) {
-                    Icon(
-                        imageVector = if (muted) Icons.Default.MicOff else Icons.Default.Mic,
-                        contentDescription = stringResource(if (muted) R.string.unmute else R.string.mute)
-                    )
-                }
-                if (isVideo) {
-                    FilledTonalIconButton(
-                        onClick = {
-                            videoEnabled = !videoEnabled
-                            webRtcManager.setVideoEnabled(videoEnabled)
+                    CallControlAction(
+                        icon = if (muted) Icons.Default.MicOff else Icons.Default.Mic,
+                        label = stringResource(if (muted) R.string.unmute else R.string.mute),
+                        containerColor = if (muted) MaterialTheme.colorScheme.error else {
+                            if (isDarkVideoBackdrop) Color.White.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerHighest
                         },
-                        modifier = Modifier.size(54.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (videoEnabled) Icons.Default.Videocam else Icons.Default.VideocamOff,
-                            contentDescription = null
-                        )
-                    }
-                    FilledTonalIconButton(
-                        onClick = { webRtcManager.switchCamera() },
-                        modifier = Modifier.size(54.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Cameraswitch,
-                            contentDescription = stringResource(R.string.call_switch_camera)
-                        )
-                    }
-                }
-                FilledTonalIconButton(
-                    onClick = {
-                        speakerOn = !speakerOn
-                        webRtcManager.setSpeakerphoneOn(speakerOn)
-                    },
-                    modifier = Modifier.size(54.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.VolumeUp,
-                        contentDescription = stringResource(R.string.speaker),
-                        tint = if (speakerOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                IconButton(
-                    onClick = {
-                        if (!endedHandled) {
-                            endedHandled = true
-                            signalingRepo.endCallImmediately(callId, "ended")
+                        contentColor = if (muted) MaterialTheme.colorScheme.onError else {
+                            if (isDarkVideoBackdrop) Color.White else MaterialTheme.colorScheme.onSurface
+                        },
+                        labelColor = if (isDarkVideoBackdrop) Color.White.copy(alpha = 0.9f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        onClick = {
+                            muted = !muted
+                            webRtcManager.setMicEnabled(!muted)
                         }
-                        ActiveCallService.stop(context)
-                        tonePlayer.stopAll()
-                        webRtcManager.release()
-                        onEndCall()
-                    },
-                    modifier = Modifier
-                        .size(62.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.error)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.CallEnd,
-                        contentDescription = stringResource(R.string.end_call),
-                        tint = MaterialTheme.colorScheme.onError,
-                        modifier = Modifier.size(28.dp)
+                    )
+                    if (isVideo) {
+                        CallControlAction(
+                            icon = if (videoEnabled) Icons.Default.Videocam else Icons.Default.VideocamOff,
+                            label = stringResource(if (videoEnabled) R.string.video_call else R.string.call_video_off),
+                            containerColor = if (!videoEnabled) MaterialTheme.colorScheme.error else {
+                                if (isDarkVideoBackdrop) Color.White.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerHighest
+                            },
+                            contentColor = if (!videoEnabled) MaterialTheme.colorScheme.onError else {
+                                if (isDarkVideoBackdrop) Color.White else MaterialTheme.colorScheme.onSurface
+                            },
+                            labelColor = if (isDarkVideoBackdrop) Color.White.copy(alpha = 0.9f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            onClick = {
+                                videoEnabled = !videoEnabled
+                                webRtcManager.setVideoEnabled(videoEnabled)
+                            }
+                        )
+                        CallControlAction(
+                            icon = Icons.Default.Cameraswitch,
+                            label = stringResource(R.string.call_flip_short),
+                            containerColor = if (isDarkVideoBackdrop) Color.White.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerHighest,
+                            contentColor = if (isDarkVideoBackdrop) Color.White else MaterialTheme.colorScheme.onSurface,
+                            labelColor = if (isDarkVideoBackdrop) Color.White.copy(alpha = 0.9f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            onClick = {
+                                webRtcManager.switchCamera { front -> isFrontCamera = front }
+                            }
+                        )
+                    }
+                    CallControlAction(
+                        icon = if (speakerOn) Icons.Default.VolumeUp else Icons.Default.PhoneInTalk,
+                        label = stringResource(R.string.speaker),
+                        containerColor = if (speakerOn) MaterialTheme.colorScheme.primary else {
+                            if (isDarkVideoBackdrop) Color.White.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerHighest
+                        },
+                        contentColor = if (speakerOn) MaterialTheme.colorScheme.onPrimary else {
+                            if (isDarkVideoBackdrop) Color.White else MaterialTheme.colorScheme.onSurface
+                        },
+                        labelColor = if (isDarkVideoBackdrop) Color.White.copy(alpha = 0.9f) else {
+                            if (speakerOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        onClick = {
+                            speakerOn = !speakerOn
+                            webRtcManager.setSpeakerphoneOn(speakerOn)
+                        }
+                    )
+                    CallControlAction(
+                        icon = Icons.Default.CallEnd,
+                        label = stringResource(R.string.end_call),
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                        labelColor = if (isDarkVideoBackdrop) Color.White.copy(alpha = 0.9f) else MaterialTheme.colorScheme.error,
+                        sizeDp = 52,
+                        onClick = {
+                            if (!endedHandled) {
+                                endedHandled = true
+                                signalingRepo.endCallImmediately(callId, "ended")
+                            }
+                            ActiveCallService.stop(context)
+                            tonePlayer.stopAll()
+                            webRtcManager.release()
+                            onEndCall()
+                        }
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CallControlAction(
+    icon: ImageVector,
+    label: String,
+    containerColor: Color,
+    contentColor: Color,
+    labelColor: Color,
+    sizeDp: Int = 50,
+    onClick: () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+        modifier = Modifier.widthIn(min = 54.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(sizeDp.dp)
+                .clip(CircleShape)
+                .background(containerColor)
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = contentColor,
+                modifier = Modifier.size(24.dp)
+            )
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = labelColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

@@ -289,4 +289,6 @@
     <string name="active_call_channel_name">चालू कॉल</string>
     <string name="active_audio_call_notif">ऑडियो कॉल चालू है</string>
     <string name="active_video_call_notif">वीडियो कॉल चालू है</string>
+    <string name="call_video_off">वीडियो बंद</string>
+    <string name="call_flip_short">कैमरा बदलें</string>
 </resources>

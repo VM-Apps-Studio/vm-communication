@@ -1,6 +1,10 @@
 package com.vmapps.communication.call
 
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentChange
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.CoroutineScope
@@ -119,7 +123,63 @@ class CallSignalingRepository(
             "createdAt" to System.currentTimeMillis()
         )
         docRef.set(payload).await()
+        if (resolvedPeer.isNotBlank()) {
+            triggerCallPush(
+                peerUid = resolvedPeer,
+                callId = docRef.id,
+                chatId = chatId,
+                callerName = callerName,
+                isVideo = isVideo
+            )
+        }
         docRef.id
+    }
+
+    private fun triggerCallPush(
+        peerUid: String,
+        callId: String,
+        chatId: String,
+        callerName: String,
+        isVideo: Boolean
+    ) {
+        repoScope.launch {
+            runCatching {
+                val cfgDoc = db.collection("app_config").document("push").get().await()
+                val workerUrl = cfgDoc.getString("workerUrl")?.trim()?.trimEnd('/').orEmpty()
+                if (workerUrl.isBlank()) return@runCatching
+
+                val peerDoc = db.collection("users").document(peerUid).get().await()
+                val targetToken = peerDoc.getString("fcmToken")?.trim().orEmpty()
+                if (targetToken.isBlank()) return@runCatching
+
+                val idToken = FirebaseAuth.getInstance().currentUser
+                    ?.getIdToken(false)?.await()?.token.orEmpty()
+                if (idToken.isBlank()) return@runCatching
+
+                val body = JSONObject().apply {
+                    put("targetToken", targetToken)
+                    put("callId", callId)
+                    put("chatId", chatId)
+                    put("callerName", callerName.ifBlank { "Incoming Call" })
+                    put("isVideo", isVideo)
+                }.toString()
+
+                val conn = (URL("$workerUrl/v1/push/call").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    doOutput = true
+                    connectTimeout = 8000
+                    readTimeout = 8000
+                    setRequestProperty("Authorization", "Bearer $idToken")
+                    setRequestProperty("Content-Type", "application/json")
+                }
+                try {
+                    conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                    conn.responseCode
+                } finally {
+                    conn.disconnect()
+                }
+            }
+        }
     }
 
     /**

@@ -289,4 +289,6 @@
     <string name="active_call_channel_name">Ongoing Calls</string>
     <string name="active_audio_call_notif">Audio call in progress</string>
     <string name="active_video_call_notif">Video call in progress</string>
+    <string name="call_video_off">Video off</string>
+    <string name="call_flip_short">Flip</string>
 </resources>

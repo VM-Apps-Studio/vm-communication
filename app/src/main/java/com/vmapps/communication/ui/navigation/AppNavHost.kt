@@ -95,11 +95,8 @@ fun AppNavHost(
         if (signedInUid.isNotBlank()) {
             VMFirebaseMessagingService.ensureChannel(activity)
             VMFirebaseMessagingService.syncCurrentFcmToken()
-            if (!isAccessBlocked) {
-                IncomingCallListenerService.start(activity)
-            } else {
-                IncomingCallListenerService.stop(activity)
-            }
+            // Keep notification shade clean while app is open (AppNavHost observes incoming calls directly).
+            IncomingCallListenerService.stop(activity)
             if (hideLastSeen) {
                 presenceManager.setOffline(signedInUid)
             } else {
